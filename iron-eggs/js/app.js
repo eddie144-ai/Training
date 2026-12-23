@@ -7,6 +7,7 @@ import { Drive } from './drive.js';
 import { Backgrounds } from './backgrounds.js';
 import { viewToday } from './view-today.js';
 import { tick, viewTrain } from './view-train.js';
+import './view-custom.js';
 import { viewFood } from './view-food.js';
 import { afterBody, viewBody } from './view-body.js';
 import { backupBar, paintDrive, viewFirst, viewMore } from './view-more.js';

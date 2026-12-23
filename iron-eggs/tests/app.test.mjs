@@ -218,6 +218,41 @@ test('start fresh needs a backup, keeps the best lifts, survives a reload and ca
   eq(errors, []); await ctx.close();
 });
 
+test('a new workout from a photo or typed text is checked, saved, logged, renamed and deleted', async () => {
+  const { ctx, page, errors } = await moved(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  let sent = null, found = true;
+  await ctx.route(/generativelanguage\.googleapis\.com/, (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); sent = r.request().postDataJSON(); return r.fulfill({ headers: cors, json: { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ found, text: found ? 'Goblet squat 3x12\nPlank 3x45 sec' : '' }) }] } }] } }); });
+  await tab(page, 'Train'); await btn(page, '+ New workout').click();
+  await page.getByText('Read a photo or screenshot').click();
+  await page.getByLabel('Gemini API key').fill('test-key'); await btn(page, 'Save the key').click();
+  const pick = () => page.locator('[data-ch="wk-photo"]').setInputFiles({ name: 'w.png', mimeType: 'image/png', buffer: JPG });
+  await pick(); await page.getByText('Check it against the picture').waitFor();
+  assert(/handwritten/.test(sent.systemInstruction.parts[0].text) && sent.contents[0].parts[0].inlineData.data.length > 20, 'the picture and the workout prompt go out');
+  const box = page.locator('[data-in="wk-text"]');
+  eq(await box.inputValue(), 'Goblet squat 3x12\nPlank 3x45 sec');
+  await box.fill('Goblet squat 3x12\nPlank 3x45 sec\nDips 4x8 10kg'); await page.locator('[data-in="wk-name"]').fill('Hotel <gym>');
+  await shot(page, 'sheet-workout');
+  found = false; await pick(); await page.getByText('No workout found').waitFor();
+  eq((await box.inputValue()).split('\n').length, 3, 'a failed read keeps what was typed');
+  await btn(page, 'Save this workout').click();
+  const day = page.locator('[data-ch="day"] option:checked');
+  eq(await day.innerText(), 'Hotel <gym>'); eq(await page.locator('.exname b').allInnerTexts(), ['Goblet squat', 'Plank', 'Dips']);
+  let s = await state(page); eq([s.settings.family, s.settings.active.cycle], ['cycle', 'my4week'], 'the programme in use has not changed'); assert(!JSON.stringify(s).includes('test-key'), 'the key stays out of the log');
+  await page.getByLabel('set 1, kg').first().fill('20'); await page.getByLabel('set 1, reps').first().fill('12');
+  await page.reload(); await tab(page, 'Train'); eq(await day.innerText(), 'Hotel <gym>', 'a half-done one reopens');
+  await btn(page, 'Complete session').click();
+  s = await state(page); eq([s.workouts.at(-1).dayName, s.workouts.at(-1).programId], ['Hotel <gym>', 'my-workouts']);
+  await tab(page, 'Train'); assert((await day.innerText()).startsWith('Day '), 'back to the programme');
+  await page.locator('[data-ch="day"]').selectOption({ label: 'Hotel <gym>' }); await btn(page, 'Edit this day').click();
+  await page.locator('[data-ch="wk-rename"]').fill('Hotel'); await page.locator('[data-ch="wk-rename"]').blur();
+  await btn(page, 'Delete this workout').click(); await btn(page, 'Delete', true).click();
+  s = await state(page); eq([!!s.programs['my-workouts'], s.workouts.length], [false, 4], 'the workout goes, its session stays');
+  await btn(page, '+ New workout').click(); await btn(page, 'Pick from the exercise list').click();
+  await page.locator('[data-in="ex-search"]').fill('dips'); await page.locator('#ex-hits .line').first().click();
+  eq((await state(page)).programs['my-workouts'].days[0].exercises.length, 1, 'picked from the list');
+  eq(errors, []); await ctx.close();
+});
+
 test('plates adjust by meat and eggs, undo works, and yesterday repeats', async () => {
   const { ctx, page } = await moved();
   await btn(page, /Change amounts: 250 g steak/).click();

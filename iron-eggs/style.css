@@ -61,9 +61,12 @@ button:disabled { opacity: .45; cursor: default; }
 .quiet { background: transparent; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
 .icon { min-width: 48px; padding: 0; flex: none; }
 .btn.done { color: var(--good); }
-:is(button, .btn, input, select, summary):focus-visible, .btn:focus-within { outline: 3px solid var(--yolk); outline-offset: 2px; }
-input, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 48px; padding: 8px 12px; width: 100%; min-width: 0; }
-input::placeholder { color: var(--muted); }
+:is(button, .btn, input, select, textarea, summary):focus-visible, .btn:focus-within { outline: 3px solid var(--yolk); outline-offset: 2px; }
+input, select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 48px; padding: 8px 12px; width: 100%; min-width: 0; }
+textarea { resize: vertical; line-height: 1.5; }
+.wk + .wk { margin-top: 4px; }
+a { color: var(--yolk); }
+:is(input, textarea)::placeholder { color: var(--muted); }
 input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--yolk); }
 .field { display: grid; gap: 4px; font-size: 14px; color: var(--soft); align-content: end; }
 .check, .pick { display: flex; gap: 12px; align-items: center; min-height: 48px; }
@@ -161,19 +164,21 @@ video { width: 100%; max-height: 260px; border-radius: 10px; background: #000; o
 .exhead { display: flex; gap: 12px; align-items: flex-start; padding-top: 4px; }
 .extext { flex: 1; min-width: 0; }
 .exname { background: none; padding: 6px 0; width: 100%; flex-wrap: wrap; gap: 2px 10px; justify-content: flex-start; text-align: left; font-size: 18px; line-height: 1.2; }
-/* The plate: cast iron, or yolk yellow while a record is being typed */
+/* The plate: the pan from the logo, gold while a record is being typed */
 .defs { position: absolute; width: 0; height: 0; }
 .plate { flex: none; width: 116px; height: 116px; min-height: 0; padding: 0; margin: 2px -4px 0 0; border: 0; border-radius: 50%; background: none; filter: drop-shadow(0 3px 5px rgb(0 0 0 / .5)); }
 .plate svg { width: 100%; height: 100%; display: block; }
-.plate .rim { fill: url(#iron-rim); } .plate .lip { fill: #1a2024; } .plate .face { fill: url(#iron-face); }
-.plate .well { fill: #171c20; stroke: #5a6871; stroke-width: 1.2; }
-.plate .stud { fill: #8b979e; } .plate .hub { fill: #0c0f11; stroke: #5a6871; } .plate .bar { fill: url(#steel); }
-.plate text { text-anchor: middle; font-family: var(--head); font-weight: 800; fill: #f4f3ee; }
-.plate .arc { font-size: 10.5px; letter-spacing: 1px; fill: #dfe4e6; }
-.plate .kg { font-size: 9px; fill: #b3bdc2; }
-.plate .reps { fill: #ffc94a; }
-.plate.hot .rim { fill: url(#yolk-rim); } .plate.hot .lip { fill: #7a5200; } .plate.hot .face { fill: url(#yolk-face); } .plate.hot .arc { fill: var(--on-yolk); } .plate.hot .stud { fill: #7a5200; }
-[data-contrast="high"] .plate :is(.rim, .lip, .face, .well) { fill: #000; stroke: #fff; } [data-contrast="high"] .plate text { fill: #fff; } [data-contrast="high"] .plate.hot .rim { fill: #ffe600; }
+.plate .rim { fill: url(#iron-rim); } .plate .lip { fill: #1b1513; } .plate .face { fill: url(#iron-face); }
+.plate .ring { fill: url(#iron-rim); stroke: #1b1513; stroke-width: 1; } .plate .well { fill: #1d1816; }
+#pan-holes .edge { stroke: #927d70; stroke-width: 8.5; } #pan-holes .hole { stroke: #14181b; stroke-width: 6.5; } #pan-holes .grip { stroke: #5d4e46; stroke-width: 2.4; stroke-linecap: butt; stroke-dasharray: 1.7 1.9; } #pan-holes .edge2 { stroke: #1b1513; stroke-width: 1; opacity: .7; }
+.plate .egg { fill: url(#egg-white); stroke: #a8692c; stroke-width: 1; }
+.plate .yolk { fill: url(#egg-yolk); stroke: #d98200; stroke-width: .5; } .plate .shine { fill: #fff; opacity: .75; }
+.plate text { text-anchor: middle; font-family: var(--head); font-weight: 800; fill: #211712; }
+.plate .arc { font-size: 10.5px; letter-spacing: 1px; fill: #f3e7dc; paint-order: stroke; stroke: #1b1513; stroke-width: 1.2px; }
+.plate .kg { font-size: 9px; fill: #5b473a; }
+.plate .reps { fill: #8f4a00; }
+.plate.hot .rim, .plate.hot .ring { fill: url(#yolk-rim); } .plate.hot .lip { fill: #7a5200; } .plate.hot .face { fill: url(#yolk-face); } .plate.hot .arc { fill: var(--on-yolk); stroke: none; }
+[data-contrast="high"] .plate :is(.rim, .lip, .face, .ring, .well, .egg) { fill: #000; stroke: #fff; } [data-contrast="high"] .plate text { fill: #fff; stroke: none; } [data-contrast="high"] .plate.hot .rim { fill: #ffe600; }
 .pr { background: var(--yolk); color: var(--on-yolk); font-size: 13px; font-weight: 700; line-height: 1; padding: 4px 7px; border-radius: 6px; }
 .exname span { color: var(--yolk); font-size: 15px; }
 .setrow { display: grid; gap: 8px; align-items: center; grid-template-columns: 48px repeat(2, minmax(0, 1fr)); }
