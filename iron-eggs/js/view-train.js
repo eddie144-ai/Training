@@ -24,32 +24,37 @@ export function started(pid, did) {
 }
 const setText = (x) => `${x.kg == null ? '' : `${fmt(x.kg)} kg`}${x.reps != null ? `${x.kg == null ? '' : ' × '}${fmt(x.reps)}` : ''}${x.hold != null ? ` ${fmt(x.hold)} s` : ''}`.trim();
 
-// A cast-iron plate with the personal best above the bar and the last session's heaviest set below it. Turns yolk
-// yellow when the sets being typed set a record. Tap for the chart.
+// The pan from the logo: a bronze iron plate with a fried egg in it. The personal best sits above the yolk and the last
+// session's heaviest set below it. The iron turns gold when the sets being typed set a record. Tap for the chart.
 function plate(key, name, max, top, hot) {
   const say = (x) => `${fmt(x.kg)} kg${x.reps ? ` × ${fmt(x.reps)}` : ''}`;
   const line = (x, y) => {
     if (!x) return `<text class="num" x="60" y="${y}" font-size="20">–</text>`;
-    const kg = fmt(x.kg), reps = x.reps ? `×${fmt(x.reps)}` : '', size = Math.min(25, 62 / (kg.length * 0.52 + reps.length * 0.3));
+    const kg = fmt(x.kg), reps = x.reps ? `×${fmt(x.reps)}` : '', size = Math.min(22.5, 53 / (kg.length * 0.52 + reps.length * 0.3));
     return `<text class="num" x="60" y="${y}" font-size="${size.toFixed(1)}">${kg}<tspan class="reps" font-size="${(size * 0.58).toFixed(1)}">${reps}</tspan></text>`;
   };
   const pb = max && { kg: max.bestKg, reps: max.bestKgReps };
   return `<button class="plate ${hot ? 'hot' : ''}" data-act="max" data-v="${esc(key)}" aria-label="${esc(name)}: ${pb ? `personal best ${say(pb)}` : 'no personal best yet'}${top ? `, last lift ${say(top)}` : ''}. See the chart"><svg viewBox="0 0 120 120" aria-hidden="true">
-    <circle class="rim" cx="60" cy="60" r="58"/><circle class="lip" cx="60" cy="60" r="54.5"/><circle class="face" cx="60" cy="60" r="53"/><circle class="well" cx="60" cy="60" r="38.5"/>
+    <circle class="rim" cx="60" cy="60" r="58"/><circle class="lip" cx="60" cy="60" r="52.4"/><circle class="face" cx="60" cy="60" r="51.4"/>
+    <use href="#pan-holes"/><circle class="ring" cx="60" cy="60" r="38.8"/><circle class="well" cx="60" cy="60" r="37.4"/><use class="egg" href="#pan-egg"/>
     <text class="arc"><textPath href="#plate-top" startOffset="50%">PERSONAL BEST</textPath></text><text class="arc"><textPath href="#plate-foot" startOffset="50%">LAST LIFT</textPath></text>
-    <circle class="stud" cx="14.5" cy="60" r="2.2"/><circle class="stud" cx="105.5" cy="60" r="2.2"/>
-    ${line(pb, 48)}${line(top, 91)}
+    ${line(pb, 47.5)}${line(top, 88.5)}
     <text class="kg" x="39" y="63.5">KG</text><text class="kg" x="81" y="63.5">KG</text>
-    <circle class="hub" cx="60" cy="60" r="7.5"/><circle class="bar" cx="60" cy="60" r="5"/></svg></button>`;
+    <circle class="yolk" cx="60" cy="60" r="9.5"/><ellipse class="shine" cx="56.6" cy="56" rx="3" ry="1.8" transform="rotate(-35 56.6 56)"/></svg></button>`;
 }
 // Shared by every plate on the screen.
 const PLATE_DEFS = `<svg class="defs" aria-hidden="true"><defs>
   <path id="plate-top" d="M 17.5 60 A 42.5 42.5 0 0 1 102.5 60"/><path id="plate-foot" d="M 10 60 A 50 50 0 0 0 110 60"/>
-  <linearGradient id="iron-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d8a92"/><stop offset=".5" stop-color="#37424a"/><stop offset="1" stop-color="#586670"/></linearGradient>
-  <linearGradient id="iron-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#46535c"/><stop offset="1" stop-color="#262e33"/></linearGradient>
+  <path id="pan-egg" d="M95.9 56.9Q96.8 60.0 96.4 63.2Q96.0 66.4 95.0 69.4Q94.0 72.4 92.6 75.2Q91.2 78.0 89.2 80.4Q87.2 82.8 85.1 85.1Q83.0 87.5 80.7 89.7Q78.4 91.9 75.4 92.9Q72.3 93.9 69.2 94.0Q66.0 94.2 63.0 94.9Q60.0 95.6 56.8 95.9Q53.6 96.1 50.5 95.3Q47.5 94.4 44.6 93.0Q41.7 91.6 39.3 89.6Q36.9 87.6 35.0 85.0Q33.2 82.5 31.2 80.1Q29.2 77.8 27.3 75.2Q25.4 72.6 24.9 69.4Q24.3 66.3 24.6 63.1Q24.8 60.0 24.8 56.9Q24.8 53.8 25.3 50.7Q25.8 47.5 27.1 44.7Q28.4 41.8 30.1 39.1Q31.8 36.4 34.4 34.4Q36.9 32.5 39.8 31.2Q42.7 30.0 45.3 28.4Q47.9 26.8 50.7 25.2Q53.6 23.7 56.8 23.6Q60.0 23.6 63.1 24.2Q66.2 24.9 69.2 25.5Q72.3 26.2 75.1 27.5Q78.0 28.8 80.6 30.6Q83.3 32.3 85.7 34.3Q88.2 36.3 89.7 39.2Q91.1 42.0 91.8 45.1Q92.5 48.2 93.7 51.0Q94.9 53.9 95.9 56.9Z"/>
+  <g id="pan-holes" fill="none" stroke-linecap="round"><g class="edge"><path d="M17.2 75.6A45.5 45.5 0 0 1 17.2 44.4"/><path d="M102.8 44.4A45.5 45.5 0 0 1 102.8 75.6"/></g>
+    <g class="hole"><path d="M17.2 75.6A45.5 45.5 0 0 1 17.2 44.4"/><path d="M102.8 44.4A45.5 45.5 0 0 1 102.8 75.6"/></g><g class="grip"><path d="M14.4 73.5A47.6 47.6 0 0 1 14.4 46.5"/><path d="M105.6 46.5A47.6 47.6 0 0 1 105.6 73.5"/></g>
+    <path class="edge2" d="M26.5 38.2 17.2 32.2M93.5 38.2 102.8 32.2M26.5 81.8 17.2 87.8M93.5 81.8 102.8 87.8"/></g>
+  <linearGradient id="iron-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b39c8e"/><stop offset=".45" stop-color="#6b5a51"/><stop offset="1" stop-color="#3a302c"/></linearGradient>
+  <linearGradient id="iron-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a594f"/><stop offset="1" stop-color="#352c29"/></linearGradient>
   <linearGradient id="yolk-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe19a"/><stop offset=".5" stop-color="#b97a00"/><stop offset="1" stop-color="#f7c653"/></linearGradient>
   <linearGradient id="yolk-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc94a"/><stop offset="1" stop-color="#e09a0c"/></linearGradient>
-  <radialGradient id="steel" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#a9b3b9"/><stop offset="1" stop-color="#5d686f"/></radialGradient>
+  <radialGradient id="egg-white" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fffdf5"/><stop offset=".78" stop-color="#f6f1e2"/><stop offset="1" stop-color="#e3d6b8"/></radialGradient>
+  <radialGradient id="egg-yolk" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#ffd23c"/><stop offset=".6" stop-color="#ffab0a"/><stop offset="1" stop-color="#e27a00"/></radialGradient>
 </defs></svg>`;
 const pr = '<span class="pr">PR</span>';
 const beaten = (e, dr) => recordText(S(), shownName(e, dr), readSets({ sets: dr?.sets }, logMode(e)));
