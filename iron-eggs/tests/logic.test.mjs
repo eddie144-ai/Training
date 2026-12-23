@@ -217,7 +217,7 @@ test('maximums: heaviest set and best estimate, without warm-ups, following a re
   assert.equal(Object.keys(all).length, 1);
   assert.deepEqual([r.bestKg, r.bestKgReps, Math.round(r.bestE1)], [100, 5, 126]);
   assert.equal(T.recordText(s, 'Back Squat', [{ kg: 100, reps: 5 }]), '');
-  assert.equal(T.recordText(s, 'Back Squat', [{ kg: 100, reps: 6 }]), 'New record: more reps at that weight');
+  assert.equal(T.recordText(s, 'Back Squat', [{ kg: 100, reps: 6 }]), 'New personal best: more reps at that weight');
   assert.equal(T.recordText(s, 'Back Squat', [{ kg: 105, reps: 1, wu: true }]), '');
   assert.equal(T.recordText(s, 'Never Done', [{ kg: 50, reps: 5 }]), '');
 });

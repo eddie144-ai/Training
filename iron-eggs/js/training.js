@@ -70,7 +70,7 @@ const RECORD = { weight: 'heavier than your best', reps: 'more reps at that weig
 export function recordText(s, name, sets) {
   const prior = Cut.priorSets(s.workouts, name, s.exAliases);
   const hit = new Set((sets || []).filter((x) => x && !x.wu).flatMap((x) => Cut.prFlags(x, prior)));
-  return hit.size ? `New record: ${Object.keys(RECORD).filter((k) => hit.has(k)).map((k) => RECORD[k]).join(', ')}` : '';
+  return hit.size ? `New personal best: ${Object.keys(RECORD).filter((k) => hit.has(k)).map((k) => RECORD[k]).join(', ')}` : '';
 }
 export const shownName = (e, dr) => String(dr?.swap?.name || '').trim() || e.name;
 

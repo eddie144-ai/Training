@@ -223,10 +223,11 @@ test('maximums show on each exercise and in History, and a record is called as y
   await tab(page, 'Train');
   await page.locator('[data-ch="day"]').selectOption((await state(page)).workouts.at(-1).dayId);
   eq(await ex.locator('.exname b').innerText(), name);
-  eq(await ex.locator('.max').innerText(), 'Max 60 kg × 10 · est. 1-rep max 80 kg');
+  eq(await ex.locator('.max').innerText(), 'Personal best 60 kg × 10 · est. 1-rep max 80 kg');
+  assert(await ex.getByText('Last time 60 kg × 10').isVisible(), 'last time shows too');
   await log('60', '9'); assert(!await ex.locator('.record').isVisible(), 'below the best');
   await log('62.5', '10');
-  eq(await ex.locator('.record').innerText(), 'New record: heavier than your best, a better estimated max');
+  eq(await ex.locator('.record').innerText(), 'New personal best: heavier than your best, a better estimated max');
   await shot(page, 'train-max');
   await btn(page, 'History').click();
   const line = page.locator('[data-act="max"]', { hasText: name });
