@@ -3,7 +3,7 @@
 import { app, save, saveDrafts } from './store.js';
 import { $, S, ask, card, closeSheet, field, on, onChange, onInput, onSubmit, render, seg, sheet, toast, ui } from './ui.js';
 import { esc, fmt, fmtDate, plural, today, uid } from './util.js';
-import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
+import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, lifted, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
 import { liftChart } from './charts.js';
 import { Drive } from './drive.js';
 
@@ -275,10 +275,10 @@ function drawDay() {
 // ---- history
 function viewHistory() {
   const s = S(), list = [...s.workouts].sort((a, b) => b.at.localeCompare(a.at)), n = ui.histN || 20;
-  const recs = Cut.personalRecords(s.workouts, s.exAliases), prs = recordSessions(s);
+  const recs = Cut.personalRecords(lifted(s), s.exAliases), prs = recordSessions(s);
   const lift = recs.some((r) => historyKey(s, r.name) === ui.lift) ? ui.lift : recs.length ? historyKey(s, (list.flatMap((w) => w.entries || []).find((e) => recs.some((r) => historyKey(s, r.name) === historyKey(s, e.name))) || recs[0]).name) : '';
   const pts = [];
-  for (const w of [...list].reverse()) for (const e of w.entries || []) if (historyKey(s, e.name) === lift) {
+  for (const w of lifted(s).sort((a, b) => a.at.localeCompare(b.at))) for (const e of w.entries || []) if (historyKey(s, e.name) === lift) {
     const top = (e.sets || []).filter((x) => x && !x.wu && x.kg > 0 && x.reps > 0).map((x) => ({ v: x.kg * (1 + x.reps / 30), text: setText(x) })).sort((a, b) => b.v - a.v)[0];
     if (top) pts.push({ d: w.date, ...top });
   }

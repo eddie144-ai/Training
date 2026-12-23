@@ -18,6 +18,9 @@ app loads them. `daily/` still reads and writes `gymfuel.v1` and needs moving to
 **Older backups:** **More → Use a backup file** compares the file with this log and adds only the entries that are
 missing. Nothing already here is removed. Replacing the whole log is a separate button.
 
+**Start fresh** (More) clears the log after a backup is saved. It keeps the best lifts (`state.bests`), programmes,
+exercises and targets, and the day counts if ticked. Drive starts new files, so its earlier backups aren't overwritten.
+
 ## Rules worth knowing
 - **PR badge:** a session gets one when an exercise beats its earlier best estimated 1-rep max. A first time doesn't count.
 - **No weed, No energy drinks, other "No" chains:** days count from day 1 on their own. A tick confirms a day; a

@@ -191,6 +191,33 @@ test('background photos stay on the phone, change with the tab, survive a reload
   eq(errors, []); await ctx.close();
 });
 
+test('start fresh needs a backup, keeps the best lifts, survives a reload and can be undone', async () => {
+  const { ctx, page, errors } = await moved({ time: '2026-12-24T19:00:00' });
+  const before = await state(page);
+  await tab(page, 'More'); await btn(page, 'Start fresh').click();
+  assert(await btn(page, '2. Clear the log').isDisabled(), 'the backup comes first');
+  const [dl] = await Promise.all([page.waitForEvent('download'), btn(page, '1. Save a backup').click()]);
+  eq(JSON.parse(fs.readFileSync(await dl.path(), 'utf8')).state.workouts.length, 3, 'the backup has the whole log');
+  await shot(page, 'sheet-fresh');
+  const clear = async () => { await btn(page, '2. Clear the log').click(); await btn(page, 'Clear the log', true).click(); await page.getByText('Fresh start').waitFor(); };
+  await clear();
+  await btn(page, 'Undo').click();
+  eq((await state(page)).workouts, before.workouts, 'undo brings it all back');
+  await tab(page, 'More'); await btn(page, 'Start fresh').click();
+  await Promise.all([page.waitForEvent('download'), btn(page, '1. Save a backup').click()]);
+  await clear(); await page.reload();
+  const s = await state(page);
+  eq([s.workouts.length, s.weights.length, s.meals.length], [0, 0, 0], 'still clear after a reload with the current app next door');
+  await tab(page, 'Train'); await page.locator('[data-ch="day"]').selectOption('my4week-d0');
+  const ex = page.locator('.ex').first();
+  eq(await ex.locator('.plate').getAttribute('aria-label'), 'Reverse Grip Bench Press: personal best 65 kg × 8. See the chart');
+  await ex.getByLabel('set 1, kg').fill('80'); await ex.getByLabel('set 1, reps').fill('3');
+  assert(await ex.locator('.plate.hot').count() === 1, 'beating the old best lights the plate');
+  await shot(page, 'fresh-train');
+  await btn(page, 'History').click(); assert(await page.getByText('65 kg × 8, ').first().isVisible(), 'personal bests still listed');
+  eq(errors, []); await ctx.close();
+});
+
 test('plates adjust by meat and eggs, undo works, and yesterday repeats', async () => {
   const { ctx, page } = await moved();
   await btn(page, /Change amounts: 250 g steak/).click();

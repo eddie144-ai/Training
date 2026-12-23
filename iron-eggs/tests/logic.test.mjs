@@ -281,6 +281,37 @@ test('a session is a record only when it beats an earlier estimated max', () => 
   assert.equal(T.topSet([{ kg: 0, reps: 15 }]), null);
 });
 
+// ---- start fresh
+const R = await import('../js/reset.js');
+test('start fresh: the log goes, best lifts stay as the ones to beat, and the original is untouched', () => {
+  const s = importLegacy(OLD(), NOW, Meals); T.ensurePrograms(s, PROGRAM_TEMPLATES);
+  s.workouts = [w('a', '2026-12-01', 'Barbell Squat', 100, 10), w('b', '2026-12-08', 'Barbell Squat', 120, 2), w('c', '2026-12-08', 'Leg Press', 200, 8)];
+  Object.assign(s.settings, { driveAuto: true, driveLatestId: 'x', driveDailyId: 'y', lastDriveCount: 90, needBackup: 'c', talkSeen: '2026-12-21', followOld: true });
+  s.programs.my4week.name = 'My edit'; C.mark(s, 'weed', '2026-12-20', 'y');
+  const before = JSON.stringify(s), f = R.startFresh(s, NOW, Meals, { old: OLD() });
+  assert.equal(JSON.stringify(s), before);
+  for (const k of ['workouts', 'meals', 'weights', 'measurements', 'photos', 'diary', 'garmin', 'scanned', 'myFoods']) assert.deepEqual(f[k], [], k);
+  assert.deepEqual(T.maximums(f), T.maximums(s), 'every maximum is the same, dates included');
+  assert.equal(T.lastFor(f, 'Barbell Squat'), null, 'no last time');
+  assert.match(T.recordText(f, 'Barbell Squat', [{ kg: 125, reps: 1 }]), /heavier than your best/);
+  assert.equal(T.recordText(f, 'Barbell Squat', [{ kg: 110, reps: 3 }]), '');
+  f.workouts.push(w('n', '2026-12-26', 'Barbell Squat', 140, 3), w('m', '2026-12-26', 'Leg Press', 150, 8));
+  assert.deepEqual(Object.keys(T.recordSessions(f)).filter(Boolean), ['n'], 'only the lift that beat an old best is a PR');
+  assert.equal(f.programs.my4week.name, 'My edit'); assert.equal(f.settings.target, 75);
+  assert.deepEqual(['driveLatestId', 'driveDailyId', 'lastDriveCount', 'needBackup', 'talkSeen'].filter((k) => k in f.settings), []);
+  assert.ok(f.settings.driveAuto);
+  assert.equal(C.tapStatus(f.chains.find((c) => c.id === 'weed'), f.chainLog.weed, NOW).days, 170, 'day counts kept');
+  assert.deepEqual([f.blocks.length, f.blocks[0].start, f.settings.cycleStart], [1, '2027-01-01', '2026-12-28']);
+  assert.deepEqual(followOld(f, OLD()), { added: 0, updated: 0 }, 'the current app cannot bring the old log back');
+  const twice = R.startFresh(f, '2027-02-01', Meals);
+  assert.equal(T.maximums(twice)[T.historyKey(twice, 'Barbell Squat')].bestKg, 140, 'a second reset keeps the newest best');
+});
+test('start fresh: day counts can go too', () => {
+  const f = R.startFresh(importLegacy(OLD(), NOW, Meals), NOW, Meals, { keepDays: false });
+  assert.ok(f.chains.every((c) => c.since === '2027-01-01')); assert.deepEqual(f.chainLog, {});
+  assert.deepEqual(f.chains.map((c) => c.id), ['weed', 'energy', 'coffee', 'gym', 'clean', 'gironda-eating']);
+});
+
 // ---- backup files
 test('a backup file brings back the log and the photos byte for byte', async () => {
   const s = importLegacy(OLD(), NOW, Meals), bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);
