@@ -222,6 +222,17 @@ test('maximums: heaviest set and best estimate, without warm-ups, following a re
   assert.equal(T.recordText(s, 'Never Done', [{ kg: 50, reps: 5 }]), '');
 });
 
+test('a session is a record only when it beats an earlier estimated max', () => {
+  const s = gym();
+  s.workouts = [w('c', '2026-12-05', 'Barbell Squat', 105, 5), w('a', '2026-12-01', 'Barbell Squat', 100, 5), w('b', '2026-12-03', 'Barbell Squat', 100, 5), w('d', '2026-12-07', 'Barbell Squat', 200, 5)];
+  s.workouts[3].entries[0].sets[0].wu = true;
+  assert.deepEqual(Object.entries(T.recordSessions(s)).map(([k, v]) => [k, [...v]]), [['c', ['Barbell Squat']]]);
+  s.baselines = { [T.historyKey(s, 'Barbell Squat')]: { sets: [{ kg: 90, reps: 5 }] } };
+  assert.deepEqual(Object.keys(T.recordSessions(s)), ['a', 'c']);
+  assert.deepEqual(T.topSet([{ kg: 50, reps: 5 }, { kg: 50, reps: 8 }, { kg: 80, reps: 1, wu: true }, { kg: null, reps: 9 }]), { kg: 50, reps: 8 });
+  assert.equal(T.topSet([{ kg: 0, reps: 15 }]), null);
+});
+
 // ---- backup files
 test('a backup file brings back the log and the photos byte for byte', async () => {
   const s = importLegacy(OLD(), NOW, Meals), bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);

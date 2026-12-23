@@ -15,7 +15,11 @@ Address once merged: `https://eddie144-ai.github.io/Training/iron-eggs/`
 **To switch for good:** turn that off, then point the `gym-fuel/` page here. Keep the `gym-fuel/` scripts, because this
 app loads them. `daily/` still reads and writes `gymfuel.v1` and needs moving to `ironeggs.v2` at the same time.
 
+**Older backups:** **More → Use a backup file** compares the file with this log and adds only the entries that are
+missing. Nothing already here is removed. Replacing the whole log is a separate button.
+
 ## Rules worth knowing
+- **PR badge:** a session gets one when an exercise beats its earlier best estimated 1-rep max. A first time doesn't count.
 - **No weed, No energy drinks, other "No" chains:** days count from day 1 on their own. A tick confirms a day; a
   missed tick doesn't break it. "I slipped" does, and day 1 is the next day.
 - **Gym:** weeks (Monday to Sunday) with 5 completed sessions. The first week starts on a Friday, so it needs 2.

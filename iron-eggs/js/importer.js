@@ -15,7 +15,7 @@ const LISTS = {
 const MAPS = ['programs', 'baselines', 'fastDays', 'girondaDays', 'exAliases', 'exPhotos'];
 export const LABELS = {
   workouts: 'Training sessions', meals: 'Meals', weights: 'Weigh-ins', measurements: 'Measurements', photos: 'Progress photo records',
-  programs: 'Programmes', customExercises: 'Your exercises', diary: 'Diary entries', garmin: 'Garmin days', myFoods: 'Your foods', myRecipes: 'Your recipes', labels: 'Saved labels',
+  programs: 'Programmes', scanned: 'Scanned foods', exAliases: 'Renamed exercises', girondaDays: 'Gironda day marks', chainLog: 'Chain ticks', scores: 'Food scores', customExercises: 'Your exercises', diary: 'Diary entries', garmin: 'Garmin days', myFoods: 'Your foods', myRecipes: 'Your recipes', labels: 'Saved labels',
 };
 
 function hash(x) {
@@ -41,7 +41,7 @@ export function normalise(s) {
   return out;
 }
 
-function seenFrom(old) {
+export function seenFrom(old) {
   const seen = {};
   for (const k of Object.keys(LISTS)) seen[k] = Object.fromEntries(listOf(old, k).map((x) => [keyOf(k, x), hash(x)]));
   for (const k of MAPS) seen[k] = Object.fromEntries(Object.entries(mapOf(old, k)).map(([id, x]) => [id, hash(x)]));
@@ -84,6 +84,26 @@ export function checkImport(old, s) {
     if (total) rows.push({ key: k, label: LABELS[k] || k, total, ok });
   }
   return { rows, clean: rows.every((r) => r.ok === r.total) };
+}
+
+// Adds what a backup has and this log lacks. Nothing here is changed or removed, except that `programmes` takes the
+// backup's version of any programme that differs. Works on a copy, so the caller can show the counts first.
+export function addMissing(state, backup, { programmes = false } = {}) {
+  const s = clone(state), added = {}, differ = [];
+  const count = (k) => { added[k] = (added[k] || 0) + 1; };
+  for (const k of Object.keys(LISTS)) {
+    const have = new Set(s[k].map((x) => keyOf(k, x)));
+    for (const x of listOf(backup, k)) { const id = keyOf(k, x); if (!have.has(id)) { have.add(id); s[k].push(clone(x)); count(k); } }
+  }
+  for (const k of MAPS) for (const [id, x] of Object.entries(mapOf(backup, k))) {
+    if (s[k][id] === undefined) { s[k][id] = clone(x); count(k); } else if (k === 'programs' && hash(s[k][id]) !== hash(x)) {
+      differ.push(x.name || id);
+      if (programmes) s[k][id] = clone(x);
+    }
+  }
+  for (const [id, days] of Object.entries(mapOf(backup, 'chainLog'))) for (const [d, v] of Object.entries(days || {})) if ((s.chainLog[id] ||= {})[d] === undefined) { s.chainLog[id][d] = v; count('chainLog'); }
+  for (const [d, v] of Object.entries(mapOf(backup, 'scores'))) if (s.scores[d] === undefined) { s.scores[d] = clone(v); count('scores'); }
+  return { state: s, added, differ };
 }
 
 // Adds what is new in the old app since last time, and takes a changed record only if it wasn't also changed here.

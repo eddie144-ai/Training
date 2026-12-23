@@ -65,6 +65,22 @@ export function findExercise(s, drafts, pid, did, eid) {
 // Your maximums: the heaviest set and the best estimated one-rep max (weight × (1 + reps ÷ 30)) for each exercise.
 // Warm-ups don't count, and a renamed exercise keeps one history.
 export const maximums = (s) => Object.fromEntries(Cut.personalRecords(s.workouts, s.exAliases).map((r) => [historyKey(s, r.name), r]));
+// The heaviest set of a list, more reps winning a tie: what goes on the plate.
+export const topSet = (sets) => (sets || []).filter((x) => x && !x.wu && x.kg > 0).reduce((a, x) => (!a || x.kg > a.kg || (x.kg === a.kg && (x.reps || 0) > (a.reps || 0)) ? x : a), null);
+// Which exercises beat their best estimated max in each session, oldest first: { sessionId: Set of names }.
+// A first time isn't a record. A starting point brought into the current app counts as the best to beat.
+export function recordSessions(s) {
+  const e1 = (sets) => Math.max(0, ...(sets || []).filter((x) => x && !x.wu && x.kg > 0 && x.reps > 0).map((x) => x.kg * (1 + x.reps / 30)));
+  const best = {}, out = {};
+  for (const w of [...s.workouts].sort((a, b) => a.at.localeCompare(b.at))) for (const e of w.entries || []) {
+    const v = e1(e.sets), k = historyKey(s, e.name);
+    if (!v) continue;
+    const prior = best[k] ?? e1(s.baselines?.[k]?.sets);
+    if (prior && v > prior + 0.01) (out[w.id] ||= new Set()).add(e.name);
+    best[k] = Math.max(prior, v);
+  }
+  return out;
+}
 const RECORD = { weight: 'heavier than your best', reps: 'more reps at that weight', e1rm: 'a better estimated max' };
 // What the sets typed so far beat, against saved sessions. Empty when nothing is beaten or there is no history.
 export function recordText(s, name, sets) {
