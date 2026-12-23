@@ -21,6 +21,10 @@ missing. Nothing already here is removed. Replacing the whole log is a separate 
 **Start fresh** (More) clears the log after a backup is saved. It keeps the best lifts (`state.bests`), programmes,
 exercises and targets, and the day counts if ticked. Drive starts new files, so its earlier backups aren't overwritten.
 
+**Your own workouts:** **Train → New workout** takes typed or pasted text, or a photo or screenshot read by the photo AI
+(your own key). `js/custom.js` turns the lines into days, shown for checking before they're saved. They sit in a
+programme called My workouts and can be done any day without changing the one in use. The picture isn't kept.
+
 ## Rules worth knowing
 - **PR badge:** a session gets one when an exercise beats its earlier best estimated 1-rep max. A first time doesn't count.
 - **No weed, No energy drinks, other "No" chains:** days count from day 1 on their own. A tick confirms a day; a

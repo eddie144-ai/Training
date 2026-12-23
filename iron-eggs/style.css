@@ -61,9 +61,12 @@ button:disabled { opacity: .45; cursor: default; }
 .quiet { background: transparent; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
 .icon { min-width: 48px; padding: 0; flex: none; }
 .btn.done { color: var(--good); }
-:is(button, .btn, input, select, summary):focus-visible, .btn:focus-within { outline: 3px solid var(--yolk); outline-offset: 2px; }
-input, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 48px; padding: 8px 12px; width: 100%; min-width: 0; }
-input::placeholder { color: var(--muted); }
+:is(button, .btn, input, select, textarea, summary):focus-visible, .btn:focus-within { outline: 3px solid var(--yolk); outline-offset: 2px; }
+input, select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 48px; padding: 8px 12px; width: 100%; min-width: 0; }
+textarea { resize: vertical; line-height: 1.5; }
+.wk + .wk { margin-top: 4px; }
+a { color: var(--yolk); }
+:is(input, textarea)::placeholder { color: var(--muted); }
 input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--yolk); }
 .field { display: grid; gap: 4px; font-size: 14px; color: var(--soft); align-content: end; }
 .check, .pick { display: flex; gap: 12px; align-items: center; min-height: 48px; }

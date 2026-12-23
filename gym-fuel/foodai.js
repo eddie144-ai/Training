@@ -104,12 +104,21 @@ confidence is high when the weight is printed or stated, medium for a clearly vi
     return result;
   }
 
+  // A job says what to look for in a picture. Food is this app's; Iron & Eggs 2027 passes its own to read a workout.
+  const FOOD = (note) => ({ system: SYSTEM, schema: SCHEMA, text: userText(note), tidy, instead: 'Enter the food yourself instead.', crop: 'crop the photo to the food' });
+  // The same call for any job, with your own key. Returns { ok, result, model } or { ok: false, error }.
+  async function readPicture(blob, job) {
+    const mediaType = IMAGE_TYPES.includes(blob.type) ? blob.type : '';
+    if (!mediaType) return { ok: false, error: 'This photo format can\'t be read. Take the photo in JPEG (most phones do) and try again.' };
+    return getProvider() === 'gemini' ? analyseGemini(blob, mediaType, job) : analyseClaude(blob, mediaType, job);
+  }
+
   // Returns { ok: true, result: { kind, items, notes }, model } or { ok: false, error } with a message for the user.
   async function analyse(blob, note) {
     const mediaType = IMAGE_TYPES.includes(blob.type) ? blob.type : '';
     if (!mediaType) return { ok: false, error: 'This photo format can\'t be read. Take the photo in JPEG (most phones do) and try again.' };
     const p = getProvider();
-    return p === 'free' ? analyseFree(blob, mediaType, note) : p === 'gemini' ? analyseGemini(blob, mediaType, note) : analyseClaude(blob, mediaType, note);
+    return p === 'free' ? analyseFree(blob, mediaType, note) : p === 'gemini' ? analyseGemini(blob, mediaType, FOOD(note)) : analyseClaude(blob, mediaType, FOOD(note));
   }
 
   // The free service: the Worker holds the prompt and the key, and answers with the same result shape.
@@ -130,7 +139,7 @@ confidence is high when the weight is printed or stated, medium for a clearly vi
     return { ok: true, result: tidy(data.result), model: data.model, left: typeof data.left === 'number' ? data.left : null };
   }
 
-  async function analyseGemini(blob, mediaType, note) {
+  async function analyseGemini(blob, mediaType, job) {
     const apiKey = getGeminiKey();
     if (!apiKey) return { ok: false, error: 'Add your Gemini API key in Body → Settings first.' };
     const model = getGeminiModel();
@@ -140,9 +149,9 @@ confidence is high when the weight is printed or stated, medium for a clearly vi
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM }] },
-          contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mediaType, data: await toBase64(blob) } }, { text: userText(note) }] }],
-          generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseJsonSchema: SCHEMA },
+          systemInstruction: { parts: [{ text: job.system }] },
+          contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mediaType, data: await toBase64(blob) } }, { text: job.text }] }],
+          generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseJsonSchema: job.schema },
         }),
       });
     } catch { return { ok: false, error: 'Couldn\'t reach Google. Check your connection.' }; }
@@ -157,18 +166,18 @@ confidence is high when the weight is printed or stated, medium for a clearly vi
     }
     let data;
     try { data = await res.json(); } catch { return { ok: false, error: 'Gemini sent something unreadable. Try again.' }; }
-    if (data?.promptFeedback?.blockReason) return { ok: false, error: 'Gemini declined to read this photo. Enter the food yourself instead.' };
+    if (data?.promptFeedback?.blockReason) return { ok: false, error: `Gemini declined to read this photo. ${job.instead}` };
     const cand = data?.candidates?.[0];
     const reason = cand?.finishReason;
-    if (reason === 'MAX_TOKENS') return { ok: false, error: 'The answer was cut short. Try again, or crop the photo to the food.' };
-    if (reason && reason !== 'STOP' && reason !== 'FINISH_REASON_UNSPECIFIED') return { ok: false, error: 'Gemini declined to read this photo. Enter the food yourself instead.' };
+    if (reason === 'MAX_TOKENS') return { ok: false, error: `The answer was cut short. Try again, or ${job.crop}.` };
+    if (reason && reason !== 'STOP' && reason !== 'FINISH_REASON_UNSPECIFIED') return { ok: false, error: `Gemini declined to read this photo. ${job.instead}` };
     const text = (cand?.content?.parts || []).filter((p) => !p.thought && p.text).map((p) => p.text).join('');
     let result;
     try { result = JSON.parse(text); } catch { return { ok: false, error: 'Gemini\'s answer couldn\'t be read. Try again.' }; }
-    return { ok: true, result: tidy(result), model };
+    return { ok: true, result: job.tidy(result), model };
   }
 
-  async function analyseClaude(blob, mediaType, note) {
+  async function analyseClaude(blob, mediaType, job) {
     const apiKey = getKey();
     if (!apiKey) return { ok: false, error: 'Add your Anthropic API key in Body → Settings first.' };
     let mod;
@@ -179,11 +188,11 @@ confidence is high when the weight is printed or stated, medium for a clearly vi
     const params = {
       model,
       max_tokens: 16000,
-      system: SYSTEM,
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
+      system: job.system,
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: job.schema } },
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: mediaType, data: await toBase64(blob) } },
-        { type: 'text', text: userText(note) },
+        { type: 'text', text: job.text },
       ] }],
     };
     let res;
@@ -200,13 +209,13 @@ confidence is high when the weight is printed or stated, medium for a clearly vi
       if (e instanceof mod.APIError) return { ok: false, error: `Anthropic returned an error (${e.status ?? 'unknown'}). Try again shortly.` };
       return { ok: false, error: 'Something went wrong reading the photo. Try again.' };
     }
-    if (res.stop_reason === 'refusal') return { ok: false, error: 'Claude declined to read this photo. Enter the food yourself instead.' };
-    if (res.stop_reason === 'max_tokens') return { ok: false, error: 'The answer was cut short. Try again, or crop the photo to the food.' };
+    if (res.stop_reason === 'refusal') return { ok: false, error: `Claude declined to read this photo. ${job.instead}` };
+    if (res.stop_reason === 'max_tokens') return { ok: false, error: `The answer was cut short. Try again, or ${job.crop}.` };
     const out = res.content.find((b) => b.type === 'text');
     let result;
     try { result = JSON.parse(out?.text || ''); } catch { return { ok: false, error: 'Claude\'s answer couldn\'t be read. Try again.' }; }
-    return { ok: true, result: tidy(result), model: res.model };
+    return { ok: true, result: job.tidy(result), model: res.model };
   }
 
-  return { MODELS, DEFAULT_GEMINI_MODEL, getKey, setKey, getModel, setModel, getGeminiKey, setGeminiKey, getGeminiModel, setGeminiModel, getFreeUrl, setFreeUrl, getProvider, setProvider, providerName, ready, analyse };
+  return { MODELS, DEFAULT_GEMINI_MODEL, getKey, setKey, getModel, setModel, getGeminiKey, setGeminiKey, getGeminiModel, setGeminiModel, getFreeUrl, setFreeUrl, getProvider, setProvider, providerName, ready, analyse, read: readPicture };
 })();

@@ -4,6 +4,7 @@ import { app, save, saveDrafts } from './store.js';
 import { $, S, ask, card, closeSheet, field, on, onChange, onInput, onSubmit, render, seg, sheet, toast, ui } from './ui.js';
 import { esc, fmt, fmtDate, plural, today, uid } from './util.js';
 import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, lifted, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
+import { MINE } from './custom.js';
 import { liftChart } from './charts.js';
 import { Drive } from './drive.js';
 
@@ -14,9 +15,10 @@ async function library() {
 }
 const draftOf = (pid, did) => (app.drafts[draftKey(pid, did)] ||= {});
 export function current() {
-  const prog = activeProgram(S());
-  const open = prog.days.find((d) => started(prog.id, d.id));
-  return { prog, day: prog.days.find((d) => d.id === ui.dayId) || open || nextDay(S(), prog) };
+  // The programme in use, then your own workouts. One of those can be done any day without changing programme.
+  const prog = activeProgram(S()), mine = S().programs[MINE], all = [prog, ...(mine && mine !== prog ? [mine] : [])];
+  const find = (test) => { for (const p of all) { const day = p.days.find((d) => test(p, d)); if (day) return { prog: p, day }; } return null; };
+  return find((p, d) => d.id === ui.dayId) || find((p, d) => started(p.id, d.id)) || { prog, day: nextDay(S(), prog) };
 }
 export function started(pid, did) {
   const d = app.drafts[draftKey(pid, did)];
@@ -80,14 +82,15 @@ function exercise(prog, day, e, draft, maxes) {
   </article>`;
 }
 
+const dayOptions = (p, day, next) => p.days.map((d) => `<option value="${esc(d.id)}" ${d.id === day.id ? 'selected' : ''}>${esc(d.name)}${d.group ? `, ${esc(d.group)}` : ''}${d.id === next?.id ? ' (next)' : ''}</option>`).join('');
 function viewWorkout() {
   const { prog, day } = current();
   if (!day) return card(prog.name, '<p>This programme has no days yet.</p><button data-act="programmes">Change programme</button>');
   const draft = app.drafts[draftKey(prog.id, day.id)] || {}, sess = draft._session || {};
-  const next = nextDay(S(), prog), maxes = maximums(S());
+  const inUse = activeProgram(S()), mine = S().programs[MINE], next = nextDay(S(), inUse), maxes = maximums(S());
   return `${PLATE_DEFS}<div class="clockbar" id="clockbar"><div><span class="muted">Session</span><b id="clock">0:00</b></div><div><span class="muted">Rest</span><b id="rest-clock">—</b></div><button class="quiet" data-act="rest-stop" id="rest-stop" hidden>Skip rest</button></div>
-  ${card(day.name, `<label class="field">Day<select data-ch="day">${prog.days.map((d) => `<option value="${esc(d.id)}" ${d.id === day.id ? 'selected' : ''}>${esc(d.name)}${d.group ? `, ${esc(d.group)}` : ''}${d.id === next?.id ? ' (next)' : ''}</option>`).join('')}</select></label>
-    <div class="row wrap"><button data-act="programmes">Change programme</button><button data-act="edit-day">Edit this day</button></div>`, esc(prog.name))}
+  ${card(day.name, `<label class="field">Day<select data-ch="day">${dayOptions(inUse, day, next)}${mine && mine !== inUse ? `<optgroup label="My workouts">${dayOptions(mine, day)}</optgroup>` : ''}</select></label>
+    <div class="row wrap"><button data-act="wk-new">+ New workout</button><button data-act="edit-day">Edit this day</button><button data-act="programmes">Change programme</button></div>`, esc(prog.name))}
   ${todaysList(day, draft).map((e) => exercise(prog, day, e, draft, maxes)).join('')}
   <button data-act="add-ex">+ Add an exercise</button>
   ${card('Finish', `${seg('feel', [[1, 'Rough'], [2, 'Hard'], [3, 'OK'], [4, 'Good'], [5, 'Great']], sess.feel, 'How it felt')}<input data-in="sess-note" placeholder="Session note" aria-label="Session note" value="${esc(sess.note || '')}"><button class="primary" data-act="complete">Complete session</button>${started(prog.id, day.id) ? '<button class="quiet" data-act="clear">Clear this session</button>' : ''}`)}`;
@@ -182,7 +185,7 @@ on({
 
 // ---- swap and add, with search and your own exercises
 let picking = null; // { eid } for a swap, {} to add, { program: true } to add to the programme
-async function openPicker(p) {
+export async function openPicker(p) {
   picking = p;
   const title = p.eid ? 'Swap exercise' : 'Add an exercise';
   sheet(title, '<p role="status">Loading exercises…</p>');
@@ -274,7 +277,7 @@ function edited(redraw = true) { current().prog.edited = true; save(); render();
 function drawDay() {
   const { prog, day } = current();
   ui.dayId = day.id;
-  sheet('Edit programme day', `<p><b>${esc(day.name)}</b><br><span class="muted">${esc(prog.name)}. Changes here are permanent.</span></p>${day.exercises.map((e) => `<fieldset class="shot"><b>${esc(e.name)}</b><div class="row"><label class="field">Sets<input data-ch="day-field" data-k="sets" data-id="${esc(e.id)}" inputmode="numeric" value="${esc(e.sets)}"></label><label class="field">Reps<input data-ch="day-field" data-k="reps" data-id="${esc(e.id)}" value="${esc(e.reps)}"></label><button class="icon" data-act="day-move" data-v="-1" data-id="${esc(e.id)}" aria-label="Move ${esc(e.name)} up">↑</button><button class="icon" data-act="day-move" data-v="1" data-id="${esc(e.id)}" aria-label="Move ${esc(e.name)} down">↓</button><button class="icon" data-act="day-del" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.name)}">✕</button></div></fieldset>`).join('')}<button data-act="day-add">+ Add an exercise</button>`);
+  sheet('Edit programme day', `<p><b>${esc(day.name)}</b><br><span class="muted">${esc(prog.name)}. Changes here are permanent.</span></p>${prog.id === MINE ? `<label class="field">Name<input data-ch="wk-rename" maxlength="60" value="${esc(day.name)}"></label>` : ''}${day.exercises.map((e) => `<fieldset class="shot"><b>${esc(e.name)}</b><div class="row"><label class="field">Sets<input data-ch="day-field" data-k="sets" data-id="${esc(e.id)}" inputmode="numeric" value="${esc(e.sets)}"></label><label class="field">Reps<input data-ch="day-field" data-k="reps" data-id="${esc(e.id)}" value="${esc(e.reps)}"></label><button class="icon" data-act="day-move" data-v="-1" data-id="${esc(e.id)}" aria-label="Move ${esc(e.name)} up">↑</button><button class="icon" data-act="day-move" data-v="1" data-id="${esc(e.id)}" aria-label="Move ${esc(e.name)} down">↓</button><button class="icon" data-act="day-del" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.name)}">✕</button></div></fieldset>`).join('')}<button data-act="day-add">+ Add an exercise</button>${prog.id === MINE ? '<button class="danger" data-act="wk-del">Delete this workout</button>' : ''}`);
 }
 
 // ---- history

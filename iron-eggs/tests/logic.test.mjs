@@ -312,6 +312,33 @@ test('start fresh: day counts can go too', () => {
   assert.deepEqual(f.chains.map((c) => c.id), ['weed', 'energy', 'coffee', 'gym', 'clean', 'gironda-eating']);
 });
 
+// ---- your own workouts
+const W = await import('../js/custom.js');
+const short = (text) => W.parseWorkout(text).map((d) => [d.name, ...d.exercises.map((e) => `${e.name}|${e.sets}|${e.reps}|${e.note}${e.ss ? '|ss' : ''}`)]);
+test('workout text: the usual ways of writing sets and reps', () => {
+  assert.deepEqual(short('Bench press 4x8 60kg\n- Lateral raise: 3 sets of 12-15\n3) Push ups 3 x failure\nPlank 3x45 sec\n3x8 Bent-over row\nBack squat 5 × 5 @ 100 kg\nRow 60 kg x 8 x 3\nLeg press'),
+    [['', 'Bench press|4|8|60 kg', 'Lateral raise|3|12–15|', 'Push ups|3|failure|', 'Plank|3|45 s|', 'Bent-over row|3|8|', 'Back squat|5|5|100 kg', 'Row|3|8|60 kg', 'Leg press|3|8–12|']]);
+  assert.deepEqual(short('2x Dumbbell Pullover into Chest Press 4 x 8\n21s curl 3x21\n45 degree back extension 3x15 each side'), [['', '2x Dumbbell Pullover into Chest Press|4|8|', '21s curl|3|21|', '45 degree back extension|3|15|each side']]);
+});
+test('workout text: finished sets, supersets, titles, and lines that are not exercises', () => {
+  assert.deepEqual(short('Bench 60x8, 60x8, 55x6'), [['', 'Bench|3|8|60×8, 60×8, 55×6']]);
+  assert.deepEqual(short('Bench press\n60x8\n60x8\n55 x 6'), [['', 'Bench press|3|8|60×8, 60×8, 55×6']]);
+  assert.deepEqual(short('A1 Curl 3x10\nA2 Pushdown 3x10\nB1. Dips 3x8'), [['', 'Curl|3|10||ss', 'Pushdown|3|10|', 'Dips|3|8|']]);
+  assert.deepEqual(short('Push day:\nDips 3x8\nRest 90 sec\nLEGS\nLeg press 3x12\nWed 12 Nov'), [['Push day', 'Dips|3|8|'], ['LEGS', 'Leg press|3|12|']]);
+  assert.deepEqual(short('Hotel gym\nGoblet squat 3x12\nChest press 3x10'), [['Hotel gym', 'Goblet squat|3|12|', 'Chest press|3|10|']]);
+  assert.deepEqual(short(' \n---\n'), []);
+});
+test('your own workout is logged like any other and leaves the programme and its order alone', () => {
+  const s = gym(), next = T.nextDay(s, T.activeProgram(s)).id, d = W.addWorkouts(s, W.parseWorkout('Barbell Squat 3x5\nDips 3x8'), 'Hotel');
+  assert.equal(d.name, 'Hotel'); assert.equal(T.activeProgram(s).id, 'my4week');
+  const drafts = { [T.draftKey(W.MINE, d.id)]: { [d.exercises[0].id]: { sets: [{ kg: '500', reps: '5' }] } } };
+  assert.equal(T.completeSession(s, drafts, W.MINE, d.id).dayName, 'Hotel');
+  assert.equal(T.maximums(s)[T.historyKey(s, 'Barbell Squat')].bestKg, 500);
+  assert.equal(T.nextDay(s, T.activeProgram(s)).id, next);
+  s.settings.family = 'custom'; s.settings.active.custom = W.MINE; W.removeWorkout(s, d.id);
+  assert.ok(!s.programs[W.MINE]); assert.equal(T.activeProgram(s).id, 'my4week');
+});
+
 // ---- backup files
 test('a backup file brings back the log and the photos byte for byte', async () => {
   const s = importLegacy(OLD(), NOW, Meals), bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);
