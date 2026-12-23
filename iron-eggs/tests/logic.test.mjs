@@ -208,6 +208,20 @@ test('your own exercise needs a name and muscle, and is suggested straight away'
   assert.equal(T.alternatives(s, items, { name: 'Leg Press' })[0].name, 'Belt squat');
 });
 
+test('maximums: heaviest set and best estimate, without warm-ups, following a rename', () => {
+  const s = gym();
+  s.exAliases = { 'back squat': 'barbell squat' };
+  s.workouts = [w('a', '2026-12-01', 'Barbell Squat', 100, 5), w('b', '2026-12-03', 'Back Squat', 90, 12), w('c', '2026-12-05', 'Barbell Squat', 140, 5)];
+  s.workouts[2].entries[0].sets[0].wu = true;
+  const all = T.maximums(s), r = all[T.historyKey(s, 'Back Squat')];
+  assert.equal(Object.keys(all).length, 1);
+  assert.deepEqual([r.bestKg, r.bestKgReps, Math.round(r.bestE1)], [100, 5, 126]);
+  assert.equal(T.recordText(s, 'Back Squat', [{ kg: 100, reps: 5 }]), '');
+  assert.equal(T.recordText(s, 'Back Squat', [{ kg: 100, reps: 6 }]), 'New record: more reps at that weight');
+  assert.equal(T.recordText(s, 'Back Squat', [{ kg: 105, reps: 1, wu: true }]), '');
+  assert.equal(T.recordText(s, 'Never Done', [{ kg: 50, reps: 5 }]), '');
+});
+
 // ---- backup files
 test('a backup file brings back the log and the photos byte for byte', async () => {
   const s = importLegacy(OLD(), NOW, Meals), bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);
