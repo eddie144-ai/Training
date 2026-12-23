@@ -22,7 +22,9 @@ missing. Nothing already here is removed. Replacing the whole log is a separate 
 - **PR badge:** a session gets one when an exercise beats its earlier best estimated 1-rep max. A first time doesn't count.
 - **No weed, No energy drinks, other "No" chains:** days count from day 1 on their own. A tick confirms a day; a
   missed tick doesn't break it. "I slipped" does, and day 1 is the next day.
-- **Gym:** weeks (Monday to Sunday) with 5 completed sessions. The first week starts on a Friday, so it needs 2.
+- **Gym:** weeks (Monday to Sunday) with 4 completed sessions. The first week starts on a Friday, so it needs 2.
+- **Straight talk:** at most one card a week on Today, from fixed rules on the log (no AI): the biggest problem and one
+  fix, or that the week was good. The rules are in `js/talk.js`, in order. None may advise eating less or training hurt.
 - **Clean eating:** yes counts, no breaks, unanswered does neither.
 - **Blocks:** 28 days, each with its own targets and usual meals. Starting targets keep the calories and protein already set.
 - **Swaps:** today only unless "Change my programme too" is ticked. Sets already logged stay under the first exercise.
@@ -33,7 +35,7 @@ missing. Nothing already here is removed. Replacing the whole log is a separate 
 | File | Job |
 |---|---|
 | `js/importer.js` | Import, the record-by-record check, following the old app |
-| `js/chains.js`, `js/blocks.js`, `js/training.js` | The rules, with no page code |
+| `js/chains.js`, `js/blocks.js`, `js/training.js`, `js/talk.js` | The rules, with no page code |
 | `js/backup.js`, `js/drive.js` | Backup files, Google Drive upload and restore |
 | `js/store.js` | Loading and saving (`ironeggs.v2`, `ironeggs.drafts`) |
 | `js/view-*.js`, `js/ui.js`, `js/charts.js` | The screens |

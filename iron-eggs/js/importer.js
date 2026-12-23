@@ -38,6 +38,11 @@ export function normalise(s) {
   for (const k of [...MAPS, 'chainLog', 'scores', 'seen']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   if (!Array.isArray(out.chains)) out.chains = [];
   if (!Array.isArray(out.blocks)) out.blocks = [];
+  // The gym target started at 5 and is now 4. Moved once, so a 5 chosen later stays.
+  if (!out.settings.gymFour) {
+    out.chains = out.chains.map((c) => (c?.type === 'gym' && c.target === 5 ? { ...c, target: 4 } : c));
+    out.settings.gymFour = true;
+  }
   return out;
 }
 

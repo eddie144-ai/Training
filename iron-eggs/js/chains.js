@@ -1,13 +1,13 @@
 // Chains. Three kinds:
 //   tap   - abstinence. Day 1 is the start date and days count on their own, as in the old app. A tap confirms a
 //           day; a forgotten tap never breaks the chain. Only a recorded slip does, and day 1 is then the day after.
-//   gym   - whole weeks (Monday to Sunday) with 5 completed sessions, so rest days can't break it.
+//   gym   - whole weeks (Monday to Sunday) with 4 completed sessions, so rest days can't break it.
 //   clean - an evening yes or no. Yes counts, no breaks, an unanswered day does neither.
 // Answers live in state.chainLog[chainId][date] = 'y' | 'n'.
 import { addDays, daysBetween, isDay, weekStart } from './util.js';
 
 export const NEW_YEAR = '2027-01-01';
-export const GYM_TARGET = 5;
+export const GYM_TARGET = 4;
 export const WEED_SINCE = '2026-07-07'; // the start date the current app seeds for No weed
 
 const isWeed = (c) => c.id === 'weed' || /\bweed\b/i.test(c.name);
@@ -52,7 +52,7 @@ export function cleanStatus(chain, log, date) {
 
 export const realSession = (w) => (w?.entries || []).some((e) => (e.sets || []).some((s) => s && !s.wu && (s.kg != null || s.reps != null || s.hold != null)));
 
-// Sessions needed in a week. The week the chain starts part-way through is scaled down (Fri to Sun of 5 a week = 2).
+// Sessions needed in a week. The week the chain starts part-way through is scaled down (Fri to Sun of 4 a week = 2).
 export function weekTarget(chain, monday) {
   const target = Number(chain.target) || GYM_TARGET;
   if (chain.since <= monday) return target;

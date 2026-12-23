@@ -1,9 +1,9 @@
 // Offline copy of Iron & Eggs 2027. Bump VERSION whenever a file below changes, including the shared gym-fuel/ ones.
 // Network first, so an update shows on the next online open; the cache is only used when offline.
-const VERSION = 'ironeggs-v1.2';
+const VERSION = 'ironeggs-v1.3';
 const OLD = '../gym-fuel/';
 const FILES = ['./', './index.html', './style.css', './manifest.json',
-  ...['app', 'backup', 'blocks', 'chains', 'charts', 'drive', 'importer', 'store', 'training', 'ui', 'util', 'view-body', 'view-food', 'view-more', 'view-today', 'view-train'].map((f) => `./js/${f}.js`),
+  ...['app', 'backup', 'blocks', 'chains', 'charts', 'drive', 'importer', 'store', 'talk', 'training', 'ui', 'util', 'view-body', 'view-food', 'view-more', 'view-today', 'view-train'].map((f) => `./js/${f}.js`),
   ...['data.js', 'session.js', 'cut.js', 'library.js', 'meals.js', 'photos.js', 'scan.js', 'foodai.js', 'exercises.json', 'icons/logo-mark.png', 'icons/icon-192.png'].map((f) => OLD + f)];
 const VENDOR = 'ironeggs-vendor';
 const SCANNER = /^https:\/\/(cdn|fastly)\.jsdelivr\.net\/npm\/(barcode-detector|zxing-wasm)@/;

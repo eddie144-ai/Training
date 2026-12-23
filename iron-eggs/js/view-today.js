@@ -1,12 +1,13 @@
 // The daily screen: weight, chains, food and workout.
 import { save } from './store.js';
-import { S, ask, card, closeSheet, field, on, onSubmit, render, sheet, toast } from './ui.js';
-import { addDays, dowLetter, esc, fmtDate, plural, shortDate, today } from './util.js';
+import { S, ask, card, closeSheet, field, on, onSubmit, render, sheet, toast, ui } from './ui.js';
+import { addDays, dowLetter, esc, fmtDate, plural, shortDate, today, weekStart } from './util.js';
 import { chainStatus, mark } from './chains.js';
 import { STYLES, blockDay, blockOn, isCarbDay, nextBlock, sortBlocks } from './blocks.js';
 import { weeklyCard, weightCard } from './view-body.js';
 import { foodSummary, mealList, quickMeals, repeatButton, scores } from './view-food.js';
 import { workoutCard } from './view-train.js';
+import { straightTalk } from './talk.js';
 
 function chainRow(c, d) {
   const s = S(), st = chainStatus(c, s, d), log = s.chainLog[c.id] || {}, name = `<button class="chainname" data-act="chain" data-id="${esc(c.id)}"><b>${esc(c.name)}</b><span class="muted">`;
@@ -36,9 +37,17 @@ function finishedBlock(d) {
   const b = sortBlocks(S().blocks).filter((x) => x.end < d && x.end >= addDays(d, -7)).pop();
   return b && !b.reviewed ? card('Block finished', `<p>${STYLES[b.style].name} ended on ${fmtDate(b.end)}.</p><div class="grid2"><button class="primary" data-act="review" data-id="${esc(b.id)}">See the review</button><button data-act="reviewed" data-id="${esc(b.id)}">Dismiss</button></div>`) : '';
 }
+// One card a week at most: once it's dismissed, the next one comes on Monday.
+function talkCard(d) {
+  if (S().settings.talkSeen === weekStart(d)) return '';
+  const t = straightTalk(S(), d);
+  if (!t) return '';
+  const act = t.dayId ? `<button data-act="talk-day" data-id="${esc(t.dayId)}">Open that workout</button>` : t.tab ? `<button data-act="go" data-v="${t.tab}">Open ${t.tab}</button>` : '';
+  return card('Straight talk', `<p class="say">${esc(t.say)}</p><p>${esc(t.fix)}</p><div class="${act ? 'grid2' : 'form'}">${act}<button data-act="talk-seen">Got it</button></div>`, '', `talk ${t.good ? 'good' : ''}`);
+}
 export function viewToday() {
   const d = today();
-  return `${finishedBlock(d)}${weightCard(d)}${chainsCard(d)}
+  return `${finishedBlock(d)}${weightCard(d)}${talkCard(d)}${chainsCard(d)}
   ${card('Food', `${foodSummary(d)}${quickMeals(d)}<div class="grid2">${repeatButton(d)}<button data-act="go" data-v="food">More ways to add</button></div>${mealList(d)}${scores(d)}`, blockLine(d))}
   ${workoutCard()}${weeklyCard()}`;
 }
@@ -46,6 +55,8 @@ const set = (id, d, v) => { const now = S().chainLog[id]?.[d]; mark(S(), id, d, 
 on({
   tick: (el) => { const id = el.dataset.id; if (S().chainLog[id]?.[today()] === 'n') { openChain(id); return; } set(id, today(), 'y'); },
   clean: (el) => set('clean', el.dataset.d || today(), el.dataset.v),
+  'talk-seen': () => { const s = S().settings, was = s.talkSeen; s.talkSeen = weekStart(today()); save(); render(); toast('Next one on Monday', () => { s.talkSeen = was; save(); render(); }); },
+  'talk-day': (el) => { ui.dayId = el.dataset.id; ui.train = 'log'; ui.tab = 'train'; render(); },
   reviewed: (el) => { S().blocks.find((b) => b.id === el.dataset.id).reviewed = true; save(); render(); },
   chain: (el) => openChain(el.dataset.id),
   'chain-day': (el) => {
