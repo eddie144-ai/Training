@@ -1,0 +1,232 @@
+// Import, chains, food blocks, swaps and the rest buttons, and backup files. No browser needed:
+//   node --test iron-eggs/tests/logic.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+// The shared gym-fuel scripts are plain scripts: run them and lift their names onto the global object.
+const shared = (f) => fs.readFileSync(new URL(`../../gym-fuel/${f}`, import.meta.url), 'utf8');
+for (const [f, names] of [['data.js', 'PROGRAM_TEMPLATES, TECHNIQUES, STAPLES'], ['session.js', 'Session'], ['cut.js', 'Cut'], ['library.js', 'Library'], ['meals.js', 'Meals']]) {
+  vm.runInThisContext(`(() => { ${shared(f)}\nObject.assign(globalThis, { ${names} }); })()`);
+}
+const { importLegacy, checkImport, followOld, normalise } = await import('../js/importer.js');
+const C = await import('../js/chains.js');
+const B = await import('../js/blocks.js');
+const T = await import('../js/training.js');
+const K = await import('../js/backup.js');
+const { addDays } = await import('../js/util.js');
+
+const w = (id, date, name = 'Barbell Squat', kg = 100, reps = 5) => ({ id, date, at: `${date}T18:00:00.000Z`, programId: 'my4week', programName: 'My 4-Week Program', family: 'cycle', dayId: 'my4week-d1', dayName: 'Day 2', entries: [{ exId: 'x', name, tech: '', sets: [{ kg, reps }], note: '' }] });
+const OLD = () => ({
+  v: 1,
+  settings: { kcalGoal: 1900, proteinGoal: 170, carbGoal: 80, fatGoal: 90, target: 75, family: 'cycle', cycleStart: '2026-12-07', driveAuto: true, driveLatestId: 'OLD-FILE', driveDailyId: 'OLD-DAY', lastDriveCount: 9, active: { cycle: 'my4week' } },
+  workouts: [w('w1', '2026-12-01'), w('w2', '2026-12-03', 'Leg Press', 180, 8)],
+  meals: [{ id: 'm1', date: '2026-12-22', at: '2026-12-22T09:00:00.000Z', name: 'Eggs + steak', kcal: 880, p: 95, c: 1, f: 55, servings: 1, ref: 'gironda2', photoId: 'p9' }],
+  weights: [{ date: '2026-12-21', kg: 90.2 }, { date: '2026-12-22', kg: 90 }], measurements: [{ date: '2026-12-20', waist: 98 }],
+  photos: [{ id: 'p1', date: '2026-12-01', pose: 'front', at: '2026-12-01T08:00:00.000Z' }],
+  chains: [{ id: 'weed', name: 'No weed', since: '2026-07-07' }, { id: 'energy', name: 'No energy drinks', since: '2026-07-15' }, { id: 'coffee', name: 'No coffee', since: '2026-11-02' }, { id: 'gironda-eating', name: 'Vince Gironda eating', since: '2026-11-08' }],
+  programs: { mine: { id: 'mine', family: 'custom', name: 'Mine', days: [{ id: 'd1', name: 'A', exercises: [] }] } },
+  baselines: { curl: { name: 'Curl', date: '2026-01-01', sets: [{ kg: 20, reps: 10 }] } }, garmin: [{ id: 'g', date: '2026-12-22', steps: 9000 }], diary: [{ id: 'dd', note: 'hi' }],
+  somethingNew: { keep: 'me' },
+});
+const NOW = '2026-12-23';
+
+test('import: every record comes across unchanged and the old data is not touched', () => {
+  const old = OLD(), before = JSON.stringify(old), s = importLegacy(old, NOW, Meals);
+  assert.equal(JSON.stringify(old), before);
+  const c = checkImport(old, s);
+  assert.ok(c.clean);
+  assert.deepEqual(c.rows.find((r) => r.key === 'workouts'), { key: 'workouts', label: 'Training sessions', total: 2, ok: 2 });
+  assert.deepEqual(s.workouts, old.workouts);
+  assert.deepEqual(s.somethingNew, { keep: 'me' }, 'fields this version does not know are kept');
+});
+test('import: the old Drive file ids are dropped, so its backups are never overwritten', () => {
+  const s = importLegacy(OLD(), NOW, Meals);
+  assert.deepEqual(Object.keys(s.settings).filter((k) => /drive/i.test(k)), []);
+});
+test('import: a missing or altered record is caught', () => {
+  const s = importLegacy(OLD(), NOW, Meals);
+  s.workouts.pop(); s.weights[0].kg = 1;
+  const c = checkImport(OLD(), s);
+  assert.equal(c.clean, false);
+  assert.deepEqual(c.rows.filter((r) => r.ok !== r.total).map((r) => r.key), ['workouts', 'weights']);
+});
+test('import: records without an id still come across once', () => {
+  const old = OLD(); old.workouts.forEach((x) => delete x.id);
+  const s = importLegacy(old, NOW, Meals);
+  assert.ok(checkImport(old, s).clean);
+  assert.deepEqual(followOld(s, old), { added: 0, updated: 0 });
+});
+test('following the old app adds new entries once and respects edits and deletions here', () => {
+  const s = importLegacy(OLD(), NOW, Meals), old = OLD();
+  s.workouts = s.workouts.filter((x) => x.id !== 'w1');       // deleted here
+  s.weights.find((x) => x.date === '2026-12-22').kg = 89.5;   // changed here
+  s.weights.push({ date: '2026-12-23', kg: 89 });             // logged here
+  old.workouts.push(w('w3', '2026-12-23'));
+  old.weights[0].kg = 90.4; old.weights[1].kg = 95; old.weights.push({ date: '2026-12-23', kg: 99 });
+  assert.deepEqual(followOld(s, old), { added: 1, updated: 1 });
+  assert.deepEqual(s.workouts.map((x) => x.id), ['w2', 'w3']);
+  assert.deepEqual(s.weights.map((x) => x.kg), [90.4, 89.5, 89]);
+  assert.deepEqual(followOld(s, old), { added: 0, updated: 0 });
+});
+
+test('chains: weed and energy keep their streaks, coffee, gym and clean eating start on 1 January', () => {
+  const s = importLegacy(OLD(), NOW, Meals), by = (id) => s.chains.find((c) => c.id === id);
+  assert.equal(C.tapStatus(by('weed'), {}, NOW).days, 170);
+  assert.equal(C.tapStatus(by('energy'), {}, NOW).days, 162);
+  for (const id of ['coffee', 'gym', 'clean']) { assert.equal(by(id).since, '2027-01-01'); assert.ok(C.chainStatus(by(id), s, NOW).waiting); }
+  assert.equal(C.tapStatus(by('coffee'), {}, '2027-01-01').days, 1);
+  assert.equal(by('coffee').before2027, '2026-11-02');
+  assert.ok(by('gironda-eating').archived);
+});
+test('chains: a missing No weed is added from the import day and flagged', () => {
+  const c = C.setupChains([{ id: 'zz', name: 'No sugar', since: '2026-10-01' }], NOW);
+  assert.deepEqual(c.map((x) => x.id), ['weed', 'energy', 'coffee', 'gym', 'clean', 'zz']);
+  assert.equal(c[0].since, NOW); assert.ok(c[0].added);
+});
+test('chains: a forgotten tick does not break an abstinence chain, a slip does, and undoing it restores the count', () => {
+  const c = { id: 'weed', since: '2027-01-01', type: 'tap' };
+  assert.equal(C.tapStatus(c, { '2027-01-01': 'y' }, '2027-01-10').days, 10);
+  const st = C.tapStatus(c, { '2027-01-06': 'n' }, '2027-01-10');
+  assert.equal(st.days, 4); assert.equal(st.best, 5); assert.equal(st.from, '2027-01-07');
+  assert.equal(C.tapStatus(c, { '2027-01-10': 'n' }, '2027-01-10').days, 0);
+  const s = { chainLog: {} };
+  C.mark(s, 'weed', '2027-01-06', 'n'); C.mark(s, 'weed', '2027-01-06', null);
+  assert.equal(C.chainStatus(c, s, '2027-01-10').days, 10);
+});
+test('chains: gym counts weeks of 5 sessions, rest days do not break it, a missed week does', () => {
+  const c = { id: 'gym', since: '2027-01-01', type: 'gym', target: 5 };
+  const on = (...ds) => ds.map((d, i) => w(`g${d}${i}`, d));
+  const first = on('2027-01-01', '2027-01-03');
+  assert.equal(C.weekTarget(c, '2026-12-28'), 2, 'Friday to Sunday is scaled down');
+  assert.equal(C.weekTarget(c, '2027-01-04'), 5);
+  const full = [...first, ...on('2027-01-04', '2027-01-05', '2027-01-07', '2027-01-08', '2027-01-09')];
+  assert.deepEqual([C.gymStatus(c, full, '2027-01-10').weeks, C.gymStatus(c, full, '2027-01-13').weeks], [2, 2]);
+  assert.equal(C.gymStatus(c, full, '2027-01-18').weeks, 0, 'the week of the 11th was missed');
+  assert.equal(C.gymStatus(c, full, '2027-01-18').best, 2);
+  assert.equal(C.gymStatus(c, on('2026-12-31', '2026-12-30'), '2027-01-01').done, 0, 'sessions before the start do not count');
+  assert.equal(C.gymStatus(c, [{ date: '2027-01-01', entries: [] }], '2027-01-01').done, 0, 'an empty session does not count');
+});
+test('chains: clean eating counts yes, breaks on no, ignores unanswered days', () => {
+  const c = { id: 'clean', since: '2027-01-01', type: 'clean' };
+  assert.equal(C.cleanStatus(c, { '2027-01-01': 'y', '2027-01-03': 'y' }, '2027-01-05').days, 2);
+  assert.equal(C.cleanStatus(c, { '2027-01-01': 'y', '2027-01-02': 'n', '2027-01-03': 'y' }, '2027-01-05').days, 1);
+});
+
+test('blocks: block 1 is Gironda, 1 to 28 January, with the five carb days', () => {
+  const [b] = importLegacy(OLD(), NOW, Meals).blocks;
+  assert.deepEqual([b.style, b.start, b.end], ['gironda', '2027-01-01', '2027-01-28']);
+  assert.deepEqual(b.carbDays, ['05', '10', '15', '20', '25'].map((d) => `2027-01-${d}`));
+  assert.deepEqual(b.targets, { kcal: 1900, p: 170, c: 20, f: 127 });
+  assert.equal(B.blockOn([b], '2027-01-28'), b); assert.equal(B.blockOn([b], '2027-01-29'), null);
+});
+test('blocks: the default plates match the current app, and scale with meat and eggs', () => {
+  assert.equal(B.plate({ meat: 'steak', amount: 250, eggs: 6 }).kcal, 880);
+  assert.deepEqual(B.plate({ meat: 'patties', amount: 3, eggs: 6 }), { kcal: 933, p: 77, c: 4, f: 66 });
+  assert.equal(B.plate({ meat: 'steak', amount: 0, eggs: 2 }).kcal, 143);
+  assert.equal(B.plateName({ meat: 'steak', amount: 200, eggs: 1 }), '200 g steak + 1 egg');
+});
+test('blocks: the next one queues straight after, overlaps are refused, each keeps its own targets and meals', () => {
+  const s = importLegacy(OLD(), NOW, Meals);
+  const start = B.nextStart(s.blocks, NOW);
+  assert.equal(start, '2027-01-29');
+  assert.equal(B.queueBlock(s, 'dolce', start, Meals), '');
+  assert.match(B.queueBlock(s, 'bodybuilding', '2027-02-20', Meals), /overlaps/);
+  assert.equal(B.queueBlock(s, 'bodybuilding', B.nextStart(s.blocks, NOW), Meals), '');
+  assert.equal(s.blocks.length, 3);
+  for (const b of s.blocks) assert.ok(b.meals.length >= 3 && b.targets.kcal === 1900);
+  assert.notDeepEqual(s.blocks[0].targets, s.blocks[1].targets);
+  assert.deepEqual(s.blocks[1].carbDays, []);
+});
+test('blocks: repeating a day copies its meals with new ids and leaves the photo behind', () => {
+  const out = B.repeatDay(OLD().meals, '2026-12-22', '2026-12-23', '2026-12-23T12:00:00.000Z');
+  assert.equal(out.length, 1); assert.equal(out[0].kcal, 880); assert.notEqual(out[0].id, 'm1'); assert.equal(out[0].photoId, undefined);
+});
+test('blocks: the review adds up weight, waist, sessions and days on plan inside the block only', () => {
+  const s = importLegacy(OLD(), NOW, Meals), [b] = s.blocks;
+  for (let i = 0; i < 28; i++) s.weights.push({ date: addDays('2027-01-01', i), kg: 90 - i * 0.1 });
+  s.measurements.push({ date: '2027-01-02', waist: 98 }, { date: '2027-01-27', waist: 95.5 });
+  s.workouts.push(w('r1', '2027-01-04'), w('r2', '2027-01-29'));
+  s.chainLog.clean = { '2027-01-01': 'y', '2027-01-05': 'y', '2027-01-06': 'n', '2027-01-30': 'y' };
+  s.scores = { '2027-01-01': { energy: 2, digestion: 4 }, '2027-01-02': { energy: 4 } };
+  const r = B.blockReview(b, s, '2027-02-01');
+  assert.deepEqual([r.done, r.days, r.sessions, r.onPlan, r.offPlan, r.energy, r.digestion], [true, 28, 1, 2, 1, 3, 4]);
+  assert.deepEqual(r.weight, { from: 89.7, to: 87.6, change: -2.1 });
+  assert.equal(r.waist.change, -2.5);
+});
+
+// ---- training
+const lib = () => T.buildLibrary(JSON.parse(shared('exercises.json')), []);
+function gym() { const s = normalise(OLD()); T.ensurePrograms(s, PROGRAM_TEMPLATES); return s; }
+const P = 'my4week', D = 'my4week-d1', E = 'my4week-d1-e0';
+test('rest buttons work on an exercise added for one workout only', () => {
+  const s = gym(), drafts = {}, e = T.addOnce(drafts, P, D, { name: 'Cable Crunch' });
+  assert.ok(T.setRest(s, drafts, P, D, e.id, 180));
+  assert.equal(T.restSeconds(s, 'Cable Crunch'), 180);
+  assert.ok(T.setRest(s, drafts, P, D, E, 60)); assert.equal(T.restSeconds(s, 'Barbell Squat'), 60);
+  assert.equal(T.setRest(s, drafts, P, D, 'nope', 60), false);
+});
+test('a swap is for today only, unless the programme is changed on purpose', () => {
+  const s = gym(), drafts = {};
+  const before = JSON.stringify(s.programs[P]);
+  T.swapExercise(s, drafts, P, D, E, { id: 'x', name: 'Hack Squat' }, false);
+  assert.equal(JSON.stringify(s.programs[P]), before);
+  drafts[T.draftKey(P, D)][E].sets = [{ kg: '120', reps: '6' }];
+  assert.equal(T.completeSession(s, drafts, P, D).entries[0].name, 'Hack Squat');
+  T.swapExercise(s, drafts, P, D, E, { id: 'x', name: 'Hack Squat' }, true);
+  assert.equal(s.programs[P].days[1].exercises[0].name, 'Hack Squat');
+});
+test('swapping half way keeps logged sets under the exercise they were done on', () => {
+  for (const keep of [false, true]) {
+    const s = gym(), drafts = { [T.draftKey(P, D)]: { [E]: { sets: [{ kg: '100', reps: '5' }] } } };
+    T.swapExercise(s, drafts, P, D, E, { id: 'x', name: 'Hack Squat' }, keep);
+    const list = T.todaysList(s.programs[P].days[1], drafts[T.draftKey(P, D)]);
+    assert.equal(list[1].name, 'Hack Squat'); assert.equal(list[1].sets, 2);
+    drafts[T.draftKey(P, D)][list[1].id] = { sets: [{ kg: '120', reps: '6' }] };
+    assert.deepEqual(T.completeSession(s, drafts, P, D).entries.map((e) => [e.name, e.sets[0].kg]), [['Barbell Squat', 100], ['Hack Squat', 120]]);
+  }
+});
+test('every programme exercise gets three alternatives, none already in the workout', () => {
+  const s = gym(), { items } = lib(), short = [];
+  for (const p of Object.values(s.programs)) for (const d of p.days) {
+    const names = d.exercises.map((e) => e.name);
+    for (const e of d.exercises) {
+      const a = T.alternatives(s, items, e, names);
+      if (a.length !== 3) short.push(e.name);
+      assert.ok(a.every((x) => !names.includes(x.name)));
+      assert.equal(new Set(a.map((x) => x.name)).size, a.length);
+    }
+  }
+  assert.deepEqual([...new Set(short)], []);
+});
+test('your own exercise needs a name and muscle, and is suggested straight away', () => {
+  const s = gym();
+  assert.equal(T.addCustom(s, '', 'quadriceps'), null); assert.equal(T.addCustom(s, 'Belt squat', ''), null);
+  T.addCustom(s, 'Belt squat', 'quadriceps');
+  const items = T.buildLibrary(JSON.parse(shared('exercises.json')), s.customExercises).items;
+  assert.equal(T.alternatives(s, items, { name: 'Leg Press' })[0].name, 'Belt squat');
+});
+
+// ---- backup files
+test('a backup file brings back the log and the photos byte for byte', async () => {
+  const s = importLegacy(OLD(), NOW, Meals), bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);
+  const rec = { id: 'p1', date: '2026-12-01', pose: 'front', at: 'x', type: 'image/jpeg', blob: new Blob([bytes], { type: 'image/jpeg' }) };
+  const r = K.readBackup(await (await K.makeBackup(s, [rec])).text(), NOW, Meals);
+  assert.deepEqual(r.state, JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(new Uint8Array(await r.photos[0].blob.arrayBuffer()), bytes);
+  assert.equal(r.photos[0].pose, 'front');
+});
+test('a backup from the current app restores, and a bad file is refused', () => {
+  const r = K.readBackup(JSON.stringify({ kind: 'gym-fuel-backup', at: '', state: OLD() }), NOW, Meals);
+  assert.ok(r.old); assert.equal(r.state.workouts.length, 2); assert.equal(r.state.blocks.length, 1);
+  assert.match(K.readBackup('{"kind"', NOW, Meals).error, /can't be read/);
+  assert.match(K.readBackup('{"kind":"x"}', NOW, Meals).error, /isn't/);
+  assert.match(K.readBackup(JSON.stringify({ kind: 'iron-eggs-backup', state: { v: 9, settings: {} } }), NOW, Meals).error, /newer/);
+});
+test('no secret or token is written in the code', () => {
+  for (const f of fs.readdirSync(new URL('../js/', import.meta.url))) {
+    const t = fs.readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(t, /sk-ant-[\w-]{8}|AIza[\w-]{20}|GOCSPX|ya29\.|client_secret/, f);
+  }
+});

@@ -1,0 +1,48 @@
+# Iron & Eggs 2027 (`iron-eggs/`)
+
+The rebuild of [`gym-fuel/`](../gym-fuel/), made so a normal day takes a few taps. It runs beside the current app
+until the switch. Plain JavaScript modules, no build step, no dependencies.
+
+Address once merged: `https://eddie144-ai.github.io/Training/iron-eggs/`
+
+## Moving over
+1. Open it in the same browser as the current app. It finds that app's data.
+2. **Save the backup**: one file with the whole log and every photo. Import stays locked until this is done.
+3. **Import my history**: every old record is compared with its copy. If one doesn't match, nothing is saved.
+4. Until the switch, entries added in the current app (or Daily) are picked up on each open. Entries edited or deleted
+   here are left alone. Nothing is written back, so log in one place. **More → Keep adding what I log there** turns it off.
+
+**To switch for good:** turn that off, then point the `gym-fuel/` page here. Keep the `gym-fuel/` scripts, because this
+app loads them. `daily/` still reads and writes `gymfuel.v1` and needs moving to `ironeggs.v2` at the same time.
+
+## Rules worth knowing
+- **No weed, No energy drinks, other "No" chains:** days count from day 1 on their own. A tick confirms a day; a
+  missed tick doesn't break it. "I slipped" does, and day 1 is the next day.
+- **Gym:** weeks (Monday to Sunday) with 5 completed sessions. The first week starts on a Friday, so it needs 2.
+- **Clean eating:** yes counts, no breaks, unanswered does neither.
+- **Blocks:** 28 days, each with its own targets and usual meals. Starting targets keep the calories and protein already set.
+- **Swaps:** today only unless "Change my programme too" is ticked. Sets already logged stay under the first exercise.
+- **Backup:** Drive uploads as soon as a session is completed. If it fails or is off, a warning stays on every screen
+  until the session is backed up. File names start `iron-and-eggs-2027`, so the current app's Drive backups are never touched.
+
+## Files
+| File | Job |
+|---|---|
+| `js/importer.js` | Import, the record-by-record check, following the old app |
+| `js/chains.js`, `js/blocks.js`, `js/training.js` | The rules, with no page code |
+| `js/backup.js`, `js/drive.js` | Backup files, Google Drive upload and restore |
+| `js/store.js` | Loading and saving (`ironeggs.v2`, `ironeggs.drafts`) |
+| `js/view-*.js`, `js/ui.js`, `js/charts.js` | The screens |
+
+Photos stay in the browser database `gymfuel-photos`, shared with the current app. The Google client id is public by
+design. There is no client secret; access tokens stay in memory, and photo AI keys are kept out of the data and backups.
+
+## Still only in the current app
+Diary and YouTube, Garmin, the fasting timer, gyms, tempo, the nutrition-label reader, recipe methods, adaptive calories,
+share cards and Coach Mike. Their data is imported and kept.
+
+## Tests
+```bash
+node --test iron-eggs/tests/logic.test.mjs
+node iron-eggs/tests/app.test.mjs      # needs Playwright; runs the real current app too
+```
