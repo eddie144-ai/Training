@@ -3,7 +3,7 @@
 import { app, save, saveDrafts } from './store.js';
 import { $, S, ask, card, closeSheet, field, on, onChange, onInput, onSubmit, render, seg, sheet, toast, ui } from './ui.js';
 import { esc, fmt, fmtDate, plural, today, uid } from './util.js';
-import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, logMode, maximums, nextDay, readSets, recordText, restSeconds, setRest, shownName, swapExercise, techOf, todaysList } from './training.js';
+import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
 import { liftChart } from './charts.js';
 import { Drive } from './drive.js';
 
@@ -24,12 +24,39 @@ export function started(pid, did) {
 }
 const setText = (x) => `${x.kg == null ? '' : `${fmt(x.kg)} kg`}${x.reps != null ? `${x.kg == null ? '' : ' × '}${fmt(x.reps)}` : ''}${x.hold != null ? ` ${fmt(x.hold)} s` : ''}`.trim();
 
-const maxText = (r) => `<b>${fmt(r.bestKg)} kg × ${fmt(r.bestKgReps)}</b> · est. 1-rep max <b>${fmt(r.bestE1)} kg</b>`;
+// A cast-iron plate with the personal best above the bar and the last session's heaviest set below it. Turns yolk
+// yellow when the sets being typed set a record. Tap for the chart.
+function plate(key, name, max, top, hot) {
+  const say = (x) => `${fmt(x.kg)} kg${x.reps ? ` × ${fmt(x.reps)}` : ''}`;
+  const line = (x, y) => {
+    if (!x) return `<text class="num" x="60" y="${y}" font-size="20">–</text>`;
+    const kg = fmt(x.kg), reps = x.reps ? `×${fmt(x.reps)}` : '', size = Math.min(25, 62 / (kg.length * 0.52 + reps.length * 0.3));
+    return `<text class="num" x="60" y="${y}" font-size="${size.toFixed(1)}">${kg}<tspan class="reps" font-size="${(size * 0.58).toFixed(1)}">${reps}</tspan></text>`;
+  };
+  const pb = max && { kg: max.bestKg, reps: max.bestKgReps };
+  return `<button class="plate ${hot ? 'hot' : ''}" data-act="max" data-v="${esc(key)}" aria-label="${esc(name)}: ${pb ? `personal best ${say(pb)}` : 'no personal best yet'}${top ? `, last lift ${say(top)}` : ''}. See the chart"><svg viewBox="0 0 120 120" aria-hidden="true">
+    <circle class="rim" cx="60" cy="60" r="58"/><circle class="lip" cx="60" cy="60" r="54.5"/><circle class="face" cx="60" cy="60" r="53"/><circle class="well" cx="60" cy="60" r="38.5"/>
+    <text class="arc"><textPath href="#plate-top" startOffset="50%">PERSONAL BEST</textPath></text><text class="arc"><textPath href="#plate-foot" startOffset="50%">LAST LIFT</textPath></text>
+    <circle class="stud" cx="14.5" cy="60" r="2.2"/><circle class="stud" cx="105.5" cy="60" r="2.2"/>
+    ${line(pb, 48)}${line(top, 91)}
+    <text class="kg" x="39" y="63.5">KG</text><text class="kg" x="81" y="63.5">KG</text>
+    <circle class="hub" cx="60" cy="60" r="7.5"/><circle class="bar" cx="60" cy="60" r="5"/></svg></button>`;
+}
+// Shared by every plate on the screen.
+const PLATE_DEFS = `<svg class="defs" aria-hidden="true"><defs>
+  <path id="plate-top" d="M 17.5 60 A 42.5 42.5 0 0 1 102.5 60"/><path id="plate-foot" d="M 10 60 A 50 50 0 0 0 110 60"/>
+  <linearGradient id="iron-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d8a92"/><stop offset=".5" stop-color="#37424a"/><stop offset="1" stop-color="#586670"/></linearGradient>
+  <linearGradient id="iron-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#46535c"/><stop offset="1" stop-color="#262e33"/></linearGradient>
+  <linearGradient id="yolk-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe19a"/><stop offset=".5" stop-color="#b97a00"/><stop offset="1" stop-color="#f7c653"/></linearGradient>
+  <linearGradient id="yolk-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc94a"/><stop offset="1" stop-color="#e09a0c"/></linearGradient>
+  <radialGradient id="steel" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#a9b3b9"/><stop offset="1" stop-color="#5d686f"/></radialGradient>
+</defs></svg>`;
+const pr = '<span class="pr">PR</span>';
 const beaten = (e, dr) => recordText(S(), shownName(e, dr), readSets({ sets: dr?.sets }, logMode(e)));
 
 // ---- one exercise
 function exercise(prog, day, e, draft, maxes) {
-  const dr = draft[e.id] || {}, name = shownName(e, dr), mode = logMode(e), tech = techOf(e), last = lastFor(S(), name), max = maxes[historyKey(S(), name)];
+  const dr = draft[e.id] || {}, name = shownName(e, dr), mode = logMode(e), tech = techOf(e), last = lastFor(S(), name), key = historyKey(S(), name), max = maxes[key], top = topSet(last?.sets), record = beaten(e, dr);
   const planned = dr.only || Math.max(1, mode === 'singles' ? tech.sets : 1, Number(e.sets) || 1);
   const n = planned + (dr.only ? 0 : Number(dr.extra) || 0), ref = `data-eid="${esc(e.id)}"`;
   const box = (i, k, label) => { const hint = last?.sets[i]?.[k] ?? last?.sets[last.sets.length - 1]?.[k]; return `<label class="set"><input data-in="set" ${ref} data-i="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" placeholder="${hint == null ? '' : fmt(hint)}" value="${esc(dr.sets?.[i]?.[k] ?? '')}" aria-label="${esc(name)}, set ${i + 1}, ${label}"><span>${label}</span></label>`; };
@@ -37,12 +64,11 @@ function exercise(prog, day, e, draft, maxes) {
   const rows = Array.from({ length: n }, (_, i) => { const warm = !!dr.sets?.[i]?.wu; return `<div class="setrow c${cols.length}"><button class="setno" data-act="warm" ${ref} data-i="${i}" aria-pressed="${warm}" aria-label="Set ${i + 1}, mark as warm-up">${warm ? 'W' : i + 1}</button>${cols.map(([k, t]) => box(i, k, t)).join('')}</div>`; }).join('');
   const sec = restSeconds(S(), name);
   return `<article class="ex ${e.ss ? 'ss' : ''}">
-    <button class="exname" data-act="swap" ${ref}><b>${esc(name)}</b><span>Swap</span></button>
+    <div class="exhead"><div class="extext"><button class="exname" data-act="swap" ${ref}><b>${esc(name)}</b><span>Swap</span></button>
     <p class="muted">${dr.only ? `${plural(dr.only, 'set')} done, then swapped` : `${esc(e.sets)} × ${esc(e.reps)}`}${dr.swap ? ` · today only, instead of ${esc(e.name)}` : ''}${e.swappedFrom ? ` · took over from ${esc(e.swappedFrom)}` : e.flash ? ' · this workout only' : ''}${tech ? `<br><b>${esc(tech.name)}:</b> ${esc(tech.summary)}` : ''}${e.note ? `<br>${esc(e.note)}` : ''}${e.ss ? '<br>Superset: go straight to the next one' : ''}</p>
-    ${last ? `<p>${last.start ? 'Start from' : 'Last time'} <b>${last.sets.map(setText).join(', ')}</b> <span class="muted">${fmtDate(last.date)}</span></p>` : ''}
-    ${max ? `<p class="max">Personal best ${maxText(max)}</p>` : ''}
+    ${last ? `<p>${last.start ? 'Start from' : 'Last time'} <b>${last.sets.map(setText).join(', ')}</b> <span class="muted">${fmtDate(last.date)}</span></p>` : ''}</div>${max || top ? plate(key, name, max, top, !!record) : ''}</div>
     ${rows}
-    <p class="record" role="status">${esc(beaten(e, dr))}</p>
+    <p class="record" role="status">${esc(record)}</p>
     ${dr.only ? '' : `<div class="row wrap"><button data-act="set-more" ${ref}>+ Set</button>${dr.extra ? `<button data-act="set-less" ${ref}>− Set</button>` : ''}${last ? `<button data-act="same" ${ref}>Same as last time</button>` : ''}${e.flash ? `<button class="danger" data-act="once-del" ${ref}>Remove</button>` : ''}</div>`}
     <div class="rest" role="group" aria-label="Rest after ${esc(name)}"><span>Rest</span>${Session.REST_CHOICES.map((v) => `<button data-act="rest-pick" ${ref} data-v="${v}" aria-pressed="${v === sec}">${v}</button>`).join('')}<button class="go" data-act="rest-go" ${ref}>Start</button></div>
     <input data-in="ex-note" ${ref} placeholder="Note" aria-label="Note for ${esc(name)}" value="${esc(dr.note || '')}">
@@ -54,7 +80,7 @@ function viewWorkout() {
   if (!day) return card(prog.name, '<p>This programme has no days yet.</p><button data-act="programmes">Change programme</button>');
   const draft = app.drafts[draftKey(prog.id, day.id)] || {}, sess = draft._session || {};
   const next = nextDay(S(), prog), maxes = maximums(S());
-  return `<div class="clockbar" id="clockbar"><div><span class="muted">Session</span><b id="clock">0:00</b></div><div><span class="muted">Rest</span><b id="rest-clock">—</b></div><button class="quiet" data-act="rest-stop" id="rest-stop" hidden>Skip rest</button></div>
+  return `${PLATE_DEFS}<div class="clockbar" id="clockbar"><div><span class="muted">Session</span><b id="clock">0:00</b></div><div><span class="muted">Rest</span><b id="rest-clock">—</b></div><button class="quiet" data-act="rest-stop" id="rest-stop" hidden>Skip rest</button></div>
   ${card(day.name, `<label class="field">Day<select data-ch="day">${prog.days.map((d) => `<option value="${esc(d.id)}" ${d.id === day.id ? 'selected' : ''}>${esc(d.name)}${d.group ? `, ${esc(d.group)}` : ''}${d.id === next?.id ? ' (next)' : ''}</option>`).join('')}</select></label>
     <div class="row wrap"><button data-act="programmes">Change programme</button><button data-act="edit-day">Edit this day</button></div>`, esc(prog.name))}
   ${todaysList(day, draft).map((e) => exercise(prog, day, e, draft, maxes)).join('')}
@@ -79,6 +105,7 @@ onInput({
     }
     const say = el.closest('.ex')?.querySelector('.record'), text = ex ? beaten(ex, dr) : '';
     if (say && say.textContent !== text) say.textContent = text;
+    el.closest('.ex')?.querySelector('.plate')?.classList.toggle('hot', !!text);
     if (x) tick();
   },
   'ex-note': (el) => { begin(); row(el.dataset.eid).note = el.value; saveDrafts(); },
@@ -248,7 +275,7 @@ function drawDay() {
 // ---- history
 function viewHistory() {
   const s = S(), list = [...s.workouts].sort((a, b) => b.at.localeCompare(a.at)), n = ui.histN || 20;
-  const recs = Cut.personalRecords(s.workouts, s.exAliases);
+  const recs = Cut.personalRecords(s.workouts, s.exAliases), prs = recordSessions(s);
   const lift = recs.some((r) => historyKey(s, r.name) === ui.lift) ? ui.lift : recs.length ? historyKey(s, (list.flatMap((w) => w.entries || []).find((e) => recs.some((r) => historyKey(s, r.name) === historyKey(s, e.name))) || recs[0]).name) : '';
   const pts = [];
   for (const w of [...list].reverse()) for (const e of w.entries || []) if (historyKey(s, e.name) === lift) {
@@ -258,11 +285,11 @@ function viewHistory() {
   const rec = recs.find((r) => historyKey(s, r.name) === lift);
   return `${recs.length ? card('Progress', `<label class="field">Exercise<select data-ch="lift">${recs.map((r) => { const k = historyKey(s, r.name); return `<option value="${esc(k)}" ${k === lift ? 'selected' : ''}>${esc(r.name)}</option>`; }).join('')}</select></label>${liftChart(pts)}<p>Heaviest <b>${fmt(rec.bestKg)} kg × ${rec.bestKgReps}</b> <span class="muted">${fmtDate(rec.bestKgDate)}. The line is the estimated one-rep max.</span></p>`) : ''}
   ${card('Personal bests', recs.length ? `<div>${recs.map((r) => `<button class="line" data-act="max" data-v="${esc(historyKey(s, r.name))}"><span class="grow"><b>${esc(r.name)}</b><br><span class="soft">${fmt(r.bestKg)} kg × ${fmt(r.bestKgReps)}, ${fmtDate(r.bestKgDate)} ${r.bestKgDate.slice(0, 4)}</span></span><span class="e1"><b>${fmt(r.bestE1)} kg</b><br><span class="muted">est. max</span></span></button>`).join('')}</div><p class="muted">Heaviest set, and the estimated one-rep max: weight × (1 + reps ÷ 30). Tap one to see its chart.</p>` : '<p class="muted">Log weight and reps, and your best for each exercise shows here.</p>')}
-  ${card('Sessions', list.length ? `${list.slice(0, n).map((w) => `<details class="session"><summary><b>${fmtDate(w.date)} ${w.date.slice(0, 4)}</b><span class="muted">${esc(w.dayName || w.programName || '')}${w.sec ? ` · ${Math.round(w.sec / 60)} min` : ''}</span></summary><ul class="rows">${(w.entries || []).map((e) => `<li><span class="grow"><b>${esc(e.name)}</b><br>${(e.sets || []).filter(Boolean).map((x) => `${x.wu ? 'warm-up ' : ''}${setText(x)}`).join(', ')}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>${w.note ? `<p>${esc(w.note)}</p>` : ''}<button class="danger" data-act="session-del" data-id="${esc(w.id)}">Delete session</button></details>`).join('')}${list.length > n ? '<button data-act="hist-more">Show more</button>' : ''}` : '<p class="muted">No sessions yet.</p>', plural(list.length, 'session'))}`;
+  ${card('Sessions', list.length ? `${list.slice(0, n).map((w) => `<details class="session"><summary><b>${fmtDate(w.date)} ${w.date.slice(0, 4)}</b>${prs[w.id] ? pr : ''}<span class="muted">${esc(w.dayName || w.programName || '')}${w.sec ? ` · ${Math.round(w.sec / 60)} min` : ''}</span></summary><ul class="rows">${(w.entries || []).map((e) => `<li><span class="grow"><b>${esc(e.name)}</b>${prs[w.id]?.has(e.name) ? ` ${pr}` : ''}<br>${(e.sets || []).filter(Boolean).map((x) => `${x.wu ? 'warm-up ' : ''}${setText(x)}`).join(', ')}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>${w.note ? `<p>${esc(w.note)}</p>` : ''}<button class="danger" data-act="session-del" data-id="${esc(w.id)}">Delete session</button></details>`).join('')}${list.length > n ? '<button data-act="hist-more">Show more</button>' : ''}` : '<p class="muted">No sessions yet.</p>', plural(list.length, 'session'))}`;
 }
 onChange({ lift: (el) => { ui.lift = el.value; render(); } });
 on({
-  max: (el) => { ui.lift = el.dataset.v; render(); window.scrollTo(0, 0); },
+  max: (el) => { ui.lift = el.dataset.v; ui.train = 'history'; render(); window.scrollTo(0, 0); },
   'hist-more': () => { ui.histN = (ui.histN || 20) + 40; render(); },
   'session-del': (el) => ask('Delete this session from your history?', 'Delete', () => { S().workouts = S().workouts.filter((w) => w.id !== el.dataset.id); save(); render(); }, true),
   'train-tab': (el) => { ui.train = el.dataset.v; render(); },

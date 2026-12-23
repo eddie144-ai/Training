@@ -4,7 +4,7 @@ import { KEY, OLD_DRAFTS, adopt, app, follow, oldState, save, saveDrafts } from 
 import { $, S, ask, card, closeSheet, download, field, on, onChange, onSubmit, render, sheet, toast, ui } from './ui.js';
 import { esc, fmtDate, plural, today } from './util.js';
 import { OLD_KIND, makeBackup, readBackup } from './backup.js';
-import { LABELS, checkImport, fresh, importLegacy } from './importer.js';
+import { LABELS, addMissing, checkImport, fresh, importLegacy, seenFrom } from './importer.js';
 import { Drive } from './drive.js';
 
 const photosAll = async () => { try { return await Photos.all(); } catch { return []; } };
@@ -65,7 +65,7 @@ export function viewMore() {
       ${d.enabled ? `<div class="grid2"><button class="primary" data-act="drive-now">Back up now</button><button data-act="drive-off">Turn off</button></div>${d.shrink ? '<p class="bad">This log has over 30% fewer records than the last backup. Send it only if you meant to delete them.</p><button data-act="drive-shrink">Send the smaller log</button>' : ''}`
     : '<p>Backs up to your own Google Drive when you complete a session, and soon after other changes. Your progress and meal photos are included.</p><button class="primary" data-act="drive-on">Turn on Drive backup</button>'}
       <button data-act="save-file">Save a backup file, with photos</button>
-      <div class="grid2"><label class="btn">Restore a file<input class="sr" type="file" accept=".json,application/json" data-ch="restore"></label><button data-act="drive-restore">Restore from Drive</button></div>
+      <div class="grid2"><label class="btn">Use a backup file<input class="sr" type="file" accept=".json,application/json" data-ch="restore"></label><button data-act="drive-restore">Restore from Drive</button></div>
       <p class="muted">Diary videos and voice notes are never in a backup.${st.lastFile ? ` Last file saved ${fmtDate(st.lastFile)}.` : ''}</p>`)}
   ${old ? card('The current app', `<label class="check"><input type="checkbox" data-ch="follow" ${st.followOld ? 'checked' : ''}> Keep adding what I log there</label><p class="muted">${st.followOld ? 'New entries come across each time you open this. Nothing goes back the other way, so log in one place.' : 'Off. This version stands on its own.'}</p><div class="grid2"><button data-act="recheck">Check the import</button><a class="btn" href="../gym-fuel/">Open it</a></div><p class="muted">The diary, YouTube, Garmin, fasting timer, gyms, tempo, label reader, recipe methods, share cards and Coach Mike are still there.</p>`) : ''}
   ${card('Chains', `${s.chains.filter((c) => c.archived).map((c) => `<button class="line" data-act="chain" data-id="${esc(c.id)}"><span>${esc(c.name)}</span><span class="muted">hidden</span></button>`).join('')}<button data-act="chain-new">Add a chain</button>`)}
@@ -110,8 +110,33 @@ async function putPhotos(photos) {
     });
   } finally { db.close(); }
 }
+// With a log already here, a backup can fill the gaps instead of replacing it.
+function offerAdd(r, missing = 0) {
+  const plan = addMissing(S(), r.source), rows = Object.entries(plan.added).filter(([k]) => LABELS[k]);
+  const when = r.at ? ` from ${new Date(r.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : '';
+  offered = { r, missing };
+  sheet('Use this backup', `${rows.length ? `<p>The backup${when} has entries this log doesn't:</p><ul class="rows">${rows.map(([k, n]) => `<li><span>${esc(LABELS[k])}</span><b>${n}</b></li>`).join('')}</ul>` : `<p>This log already has every entry in the backup${when}.</p>`}
+    ${plan.differ.length ? `<label class="check"><input type="checkbox" id="take-programmes"> Use the backup's version of ${esc(plan.differ.join(', '))}</label>` : ''}
+    ${rows.length || plan.differ.length || r.photos.length ? '<button class="primary" data-act="backup-add">Add what\'s missing</button><p class="muted">Nothing already here is removed.</p>' : ''}
+    <button class="quiet" data-act="backup-replace">Replace this log with the backup</button>`);
+}
+let offered = null;
+on({
+  'backup-replace': () => confirmRestore(offered.r, offered.missing),
+  'backup-add': async () => {
+    const { r } = offered, plan = addMissing(S(), r.source, { programmes: !!$('take-programmes')?.checked }), was = S();
+    try { const have = new Set((await photosAll()).map((p) => p.id)); await putPhotos(r.photos.filter((p) => !have.has(p.id))); } catch { toast('The photos couldn\'t be stored, so nothing was changed.'); return; }
+    adopt(plan.state);
+    if (!save()) { app.S = was; save(); render(); toast('Not enough storage for that backup. Nothing was changed.'); return; }
+    const n = plan.added.workouts || 0;
+    closeSheet(); render(); toast(n ? `Added ${plural(n, 'session')} from the backup` : 'Added what was missing');
+  },
+});
 function confirmRestore(r, missing = 0) {
-  const s = r.state;
+  let s = r.state;
+  // Keep the current app's older copy of a programme from replacing the backup's on the next open.
+  const now = r.old && oldState();
+  if (now) { s = addMissing(s, now).state; s.seen = seenFrom(now); }
   const go = async () => {
     try { await photosAll(); await putPhotos(r.photos); } catch { toast('The photos couldn\'t be stored, so nothing was changed.'); return; }
     const before = localStorage.getItem(KEY), was = app.S;
@@ -129,7 +154,7 @@ onChange({ restore: async (el) => {
   if (!file) return;
   const r = readBackup(await file.text(), today(), Meals);
   el.value = '';
-  if (r.error) toast(r.error); else confirmRestore(r);
+  if (r.error) toast(r.error); else if (S()) offerAdd(r); else confirmRestore(r);
 } });
 on({
   'drive-restore': async () => {
@@ -147,7 +172,7 @@ on({
       const got = await Drive.downloadPhotos(JSON.parse(text).drivePhotos);
       if ($('sheet-wrap')?.dataset.title !== 'Restore from Drive') return;
       r.photos = got.photos;
-      confirmRestore(r, got.missing);
+      if (S()) offerAdd(r, got.missing); else confirmRestore(r, got.missing);
     } catch { sheet('Restore from Drive', '<p>The download didn\'t finish, so nothing was changed.</p><button data-act="drive-restore">Try again</button>'); }
   },
 });
