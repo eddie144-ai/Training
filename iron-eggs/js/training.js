@@ -62,6 +62,16 @@ export function findExercise(s, drafts, pid, did, eid) {
   const once = own ? null : (drafts[draftKey(pid, did)]?._once || []).find((e) => e.id === eid) || null;
   return { prog, day, ex: own || once, once: !!once };
 }
+// Your maximums: the heaviest set and the best estimated one-rep max (weight × (1 + reps ÷ 30)) for each exercise.
+// Warm-ups don't count, and a renamed exercise keeps one history.
+export const maximums = (s) => Object.fromEntries(Cut.personalRecords(s.workouts, s.exAliases).map((r) => [historyKey(s, r.name), r]));
+const RECORD = { weight: 'heavier than your best', reps: 'more reps at that weight', e1rm: 'a better estimated max' };
+// What the sets typed so far beat, against saved sessions. Empty when nothing is beaten or there is no history.
+export function recordText(s, name, sets) {
+  const prior = Cut.priorSets(s.workouts, name, s.exAliases);
+  const hit = new Set((sets || []).filter((x) => x && !x.wu).flatMap((x) => Cut.prFlags(x, prior)));
+  return hit.size ? `New personal best: ${Object.keys(RECORD).filter((k) => hit.has(k)).map((k) => RECORD[k]).join(', ')}` : '';
+}
 export const shownName = (e, dr) => String(dr?.swap?.name || '').trim() || e.name;
 
 export function restSeconds(s, name) {

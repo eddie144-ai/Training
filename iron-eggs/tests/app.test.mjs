@@ -212,6 +212,33 @@ test('workout: three alternatives, today-only swap, own exercise, and rest butto
   assert(name !== alt, 'swapped'); eq(errors, []); await ctx.close();
 });
 
+test('maximums show on each exercise and in History, and a record is called as you type', async () => {
+  const { ctx, page, errors } = await moved();
+  await tab(page, 'Train');
+  const ex = page.locator('.ex').first(), name = await ex.locator('.exname b').innerText();
+  eq(await ex.locator('.max').count(), 0, 'nothing logged yet, no maximum');
+  const log = async (kg, reps) => { await ex.getByLabel(/set 1, kg/).fill(kg); await ex.getByLabel(/set 1, reps/).fill(reps); };
+  await log('60', '10'); assert(!await ex.locator('.record').isVisible(), 'a first time is not a record');
+  await btn(page, 'Complete session').click();
+  await tab(page, 'Train');
+  await page.locator('[data-ch="day"]').selectOption((await state(page)).workouts.at(-1).dayId);
+  eq(await ex.locator('.exname b').innerText(), name);
+  eq(await ex.locator('.max').innerText(), 'Personal best 60 kg × 10 · est. 1-rep max 80 kg');
+  assert(await ex.getByText('Last time 60 kg × 10').isVisible(), 'last time shows too');
+  await log('60', '9'); assert(!await ex.locator('.record').isVisible(), 'below the best');
+  await log('62.5', '10');
+  eq(await ex.locator('.record').innerText(), 'New personal best: heavier than your best, a better estimated max');
+  await shot(page, 'train-max');
+  await btn(page, 'History').click();
+  const line = page.locator('[data-act="max"]', { hasText: name });
+  assert(/60 kg × 10/.test(await line.innerText()) && /80 kg/.test(await line.innerText()), 'listed');
+  await line.click(); eq(await page.locator('[data-ch="lift"] option:checked').innerText(), name, 'opens its chart');
+  await page.setViewportSize({ width: 340, height: 640 });
+  eq(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'fits a small phone');
+  await shot(page, 'history-max');
+  eq(errors, []); await ctx.close();
+});
+
 test('Drive: a completed session is sent at once, a failure is shown, and a clean browser restores it with photos', async () => {
   const g = {}, { ctx, page, errors } = await moved({ drive: g });
   await tab(page, 'Body'); await addPhoto(page); await shot(page, 'body');
@@ -304,7 +331,7 @@ test('every screen fits a small phone and the app opens offline', async () => {
   const { ctx, page, errors } = await moved({ sw: 'allow', time: null });
   await page.setViewportSize({ width: 340, height: 640 });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(async () => (await (await caches.open('ironeggs-v1.0')).keys()).length > 25);
+  await page.waitForFunction(async () => (await (await caches.open((await caches.keys()).find((k) => k.startsWith('ironeggs-v1')))).keys()).length > 25);
   await ctx.setOffline(true); server.closeAllConnections();
   await page.reload();
   for (const t of ['Today', 'Train', 'Food', 'Body', 'More']) {

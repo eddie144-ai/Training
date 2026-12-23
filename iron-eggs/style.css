@@ -56,6 +56,10 @@ input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; min-hei
 .note { background: var(--raise); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
 .line { width: 100%; justify-content: space-between; text-align: left; background: none; padding: 8px 0; border-radius: 0; font-weight: 500; gap: 12px; }
 .line .muted { white-space: nowrap; }
+.line .soft { color: var(--muted); font-size: 14px; }
+.line .e1 { flex: none; text-align: right; }
+.record { color: var(--good); font-weight: 600; }
+.record:empty { display: none; }
 .rows { list-style: none; }
 .rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding: 2px 0; min-height: 48px; }
 .rows li:first-child { border-top: 0; }
