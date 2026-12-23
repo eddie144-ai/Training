@@ -1,0 +1,330 @@
+// Iron & Eggs 2027 in a real browser, next to the current app. Google Drive is faked at the network.
+//   npm i --no-save playwright   then, from the repo root:  node iron-eggs/tests/app.test.mjs [screenshot folder]
+import { chromium } from 'playwright';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SHOTS = process.argv[2] || '';
+const TYPES = { js: 'text/javascript', html: 'text/html', json: 'application/json', css: 'text/css', png: 'image/png', jpg: 'image/jpeg' };
+const server = http.createServer((req, res) => {
+  let f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+  if (f.endsWith('/')) f += 'index.html';
+  fs.readFile(f, (err, body) => { res.writeHead(err ? 404 : 200, { 'content-type': TYPES[f.split('.').pop()] || 'text/plain' }); res.end(err ? '' : body); });
+});
+await new Promise((r) => server.listen(0, r));
+const BASE = `http://localhost:${server.address().port}`, NEW = `${BASE}/iron-eggs/`, OLD = `${BASE}/gym-fuel/`;
+const browser = await chromium.launch();
+const assert = (c, m) => { if (!c) throw new Error(m); };
+const eq = (a, b, m = '') => assert(JSON.stringify(a) === JSON.stringify(b), `${m} got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`);
+const JPG = fs.readFileSync(path.join(ROOT, 'gym-fuel/icons/logo-mark.png'));
+
+const day = (n, from = '2026-12-31') => { const d = new Date(`${from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+const seed = () => ({
+  v: 1,
+  settings: { kcalGoal: 1900, proteinGoal: 170, carbGoal: 80, fatGoal: 90, target: 75, setupDone: true, chainsSeeded: true, girondaChainSeeded: true, cycleStart: '2026-12-28', family: 'cycle', active: { cycle: 'my4week', hit: 'mentzer_ab', custom: null }, installDismissed: true },
+  weights: Array.from({ length: 50 }, (_, i) => ({ date: day(i + 1), kg: Math.round((92 + i * 0.09 + Math.sin(i) * 0.6) * 10) / 10 })),
+  measurements: [0, 1, 2, 3, 4].map((i) => ({ date: day(9 + i * 9), waist: 97 + i * 0.8, neck: 41 })),
+  meals: [{ id: 'm1', date: day(0), at: `${day(0)}T09:00:00.000Z`, name: 'Porridge', kcal: 400, p: 20, c: 50, f: 10, servings: 1 }, { id: 'm2', date: day(0), at: `${day(0)}T18:00:00.000Z`, name: 'Chicken', kcal: 600, p: 60, c: 40, f: 15, servings: 1 }],
+  workouts: [7, 5, 3].map((n, i) => ({ id: `w${i}`, date: day(n), at: `${day(n)}T18:00:00.000Z`, programId: 'my4week', programName: 'My 4-Week Program', family: 'cycle', dayId: `my4week-d${i}`, dayName: `Day ${i + 1}`, sec: 3300, entries: [{ exId: 'a', name: 'Reverse Grip Bench Press', tech: '', note: '', sets: [{ kg: 60 + i * 2.5, reps: 8 }, { kg: 60 + i * 2.5, reps: 7 }] }] })),
+  chains: [{ id: 'weed', name: 'No weed', since: '2026-07-07' }, { id: 'energy', name: 'No energy drinks', since: '2026-07-15' }, { id: 'coffee', name: 'No coffee', since: '2026-11-02' }, { id: 'gironda-eating', name: 'Vince Gironda eating', since: '2026-11-08' }],
+});
+async function open({ data = null, time = '2027-01-01T19:00:00', url = NEW, drive = null, sw = 'block' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, hasTouch: true, serviceWorkers: sw, acceptDownloads: true, timezoneId: 'Europe/London' });
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  if (drive) await fakeDrive(ctx, drive);
+  if (time) await ctx.clock.setFixedTime(new Date(`${time}Z`));
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  if (data) { await page.goto(`${NEW}manifest.json`); await page.evaluate((d) => localStorage.setItem('gymfuel.v1', JSON.stringify(d)), data); }
+  await page.goto(url);
+  return { ctx, page, errors };
+}
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ironeggs.v2')));
+const btn = (page, name, exact = false) => page.getByRole('button', { name, exact });
+const tab = (page, name) => page.locator('#nav').getByRole('button', { name }).click();
+async function moved(opts = {}) {
+  const x = await open({ data: seed(), ...opts });
+  await Promise.all([x.page.waitForEvent('download'), btn(x.page, 'Save the backup').click()]);
+  await btn(x.page, 'Import my history').click();
+  await btn(x.page, 'Done', true).click();
+  return x;
+}
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: !name.startsWith('sheet') }); };
+
+// A tiny Google: sign-in, upload, update, list and download.
+async function fakeDrive(ctx, g) {
+  g.files ||= new Map(); g.fail ||= false; g.auth ||= [];
+  await ctx.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{oauth2:{initTokenClient:(o)=>({requestAccessToken:()=>setTimeout(()=>o.callback({access_token:"SECRET-TOKEN",expires_in:3600}),5)})}}};' }));
+  await ctx.route(/^https:\/\/www\.googleapis\.com\//, async (r) => {
+    const q = r.request(), u = new URL(q.url()), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+    g.auth.push(q.headers().authorization);
+    if (g.fail) return r.fulfill({ status: 503, headers: cors, body: '{}' });
+    const body = q.postDataBuffer(), id = u.pathname.split('/files/')[1];
+    if (q.method() === 'POST') {
+      const b = /boundary=(\S+)/.exec(q.headers()['content-type'])[1], text = body.toString('latin1');
+      const meta = JSON.parse(text.split('\r\n\r\n')[1].split(`\r\n--${b}`)[0]);
+      const start = text.indexOf('\r\n\r\n', text.indexOf(`--${b}`, 5)) + 4, nid = `f${g.files.size + 1}`;
+      g.files.set(nid, { ...meta, data: body.subarray(start, text.lastIndexOf(`\r\n--${b}--`)) });
+      return r.fulfill({ headers: cors, json: { id: nid } });
+    }
+    if (q.method() === 'PATCH') { g.files.get(id).data = body; return r.fulfill({ headers: cors, json: { id } }); }
+    if (id) return g.files.has(id) ? r.fulfill({ headers: { ...cors, 'content-type': g.files.get(id).mimeType }, body: g.files.get(id).data }) : r.fulfill({ status: 404, headers: cors, body: '' });
+    return r.fulfill({ headers: cors, json: { files: [...g.files].filter(([, f]) => f.mimeType === 'application/json').map(([i, f]) => ({ id: i, name: f.name, modifiedTime: '2027-01-01T19:00:00Z' })) } });
+  });
+}
+const addPhoto = async (page) => { await page.locator('input[data-pose="front"]').first().setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: JPG }); await page.getByText('Front photo saved').waitFor(); };
+const photoBytes = (page) => page.evaluate(async () => { const out = []; for (const p of await Photos.all()) out.push([p.id, p.pose, p.blob.size, [...new Uint8Array(await crypto.subtle.digest('SHA-256', await p.blob.arrayBuffer()))].join()]); return out; });
+async function logSession(page) {
+  await tab(page, 'Train');
+  await page.getByLabel('set 1, kg', { exact: false }).first().fill('70');
+  await page.getByLabel('set 1, reps', { exact: false }).first().fill('8');
+  await btn(page, 'Complete session').click();
+}
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('history from the real current app imports cleanly, after a backup, and stays in step', async () => {
+  const { ctx, page, errors } = await open({ data: seed(), url: OLD, time: '2026-12-31T19:00:00' });
+  await page.locator('nav').getByRole('button', { name: 'Body' }).click();
+  await page.locator('#weight-form [name="kg"]').fill('91.7');
+  await btn(page, 'Save weigh-in').click();
+  const old = await page.evaluate(() => localStorage.getItem('gymfuel.v1'));
+  await page.goto(NEW);
+  assert(await btn(page, 'Import my history').isDisabled(), 'import waits for the backup');
+  await shot(page, 'first-run');
+  const [dl] = await Promise.all([page.waitForEvent('download'), btn(page, 'Save the backup').click()]);
+  const file = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  eq(file.kind, 'gym-fuel-backup'); eq(file.state, JSON.parse(old), 'the backup is the whole of the old data');
+  await btn(page, 'Import my history').click();
+  await page.getByText('Every record matches').waitFor();
+  await shot(page, 'sheet-import');
+  await btn(page, 'Done', true).click();
+  let s = await state(page);
+  eq([s.workouts.length, s.weights.length, s.meals.length], [3, 51, 2]);
+  eq(await page.evaluate(() => localStorage.getItem('gymfuel.v1')), old, 'old data unchanged');
+  await tab(page, 'Train'); await btn(page, 'History').click();
+  assert(await page.getByText('3 sessions').isVisible(), 'history shows');
+  await page.locator('details.session summary').first().click();
+  assert(await page.getByText('65 kg × 8, 65 kg × 7').isVisible(), 'the sets show');
+  await page.goto(OLD);
+  await page.locator('nav').getByRole('button', { name: 'Fuel' }).click();
+  await page.locator('[data-act="preset-log"]').first().click();
+  const n = await page.evaluate(() => JSON.parse(localStorage.getItem('gymfuel.v1')).meals.length);
+  await page.goto(NEW);
+  s = await state(page);
+  eq(s.meals.length, n, 'later meals follow'); assert(n > 2, 'a meal was logged in the current app');
+  eq(errors, []); await ctx.close();
+});
+
+test('a normal day is a few taps: weight, chains, two meals, scores and clean eating', async () => {
+  const { ctx, page, errors } = await moved();
+  await shot(page, 'today');
+  const t0 = Date.now();
+  await page.locator('#kg').fill('91.4');
+  eq((await state(page)).weights.find((w) => w.date === '2027-01-01'), { date: '2027-01-01', kg: 91.4 }, 'saved as typed');
+  for (const c of ['No weed', 'No energy drinks', 'No coffee']) await btn(page, `${c} today`).click();
+  await btn(page, /^250 g steak \+ 6 eggs/).click();
+  await btn(page, /^3 pork patties \+ 6 eggs/).click();
+  await btn(page, /energy 4 of 5/).click(); await btn(page, /digestion 3 of 5/).click();
+  await btn(page, 'Clean eating: yes').click();
+  const ms = Date.now() - t0, s = await state(page);
+  assert(ms < 20000, `took ${ms} ms`);
+  eq(s.meals.filter((m) => m.date === '2027-01-01').map((m) => m.kcal), [880, 933]);
+  eq(s.scores['2027-01-01'], { energy: 4, digestion: 3 }); eq(s.chainLog.clean, { '2027-01-01': 'y' });
+  const row = (n) => page.locator('.chains li', { hasText: n }).locator('.count').innerText();
+  eq((await row('No weed')).replace(/\s+/g, ' '), '179 days'); eq((await row('No coffee')).replace(/\s+/g, ' '), '1 day');
+  assert(await page.getByText('0 of 2 sessions this week').isVisible(), 'gym week');
+  await page.reload(); eq(await page.locator('#kg').inputValue(), '91.4');
+  await shot(page, 'today-done');
+  eq(errors, []); await ctx.close();
+});
+
+test('plates adjust by meat and eggs, undo works, and yesterday repeats', async () => {
+  const { ctx, page } = await moved();
+  await btn(page, /Change amounts: 250 g steak/).click();
+  await btn(page, 'Less meat').click(); await btn(page, 'More eggs').click();
+  await shot(page, 'sheet-plate');
+  await btn(page, 'Add to the log').click();
+  let s = await state(page);
+  eq(s.meals.at(-1).name, '225 g steak + 7 eggs'); eq(s.meals.at(-1).kcal, 906);
+  await btn(page, 'Undo').click(); eq((await state(page)).meals.length, 2);
+  await btn(page, 'Repeat yesterday (2)').click();
+  s = await state(page); eq(s.meals.filter((m) => m.date === '2027-01-01').map((m) => m.name), ['Porridge', 'Chicken']);
+  await tab(page, 'Food'); await btn(page, 'Saved meals').click();
+  await page.getByLabel('Search saved meals').fill('salmon');
+  assert(await page.locator('#saved-list button').count() > 0, 'finds saved meals');
+  await page.keyboard.press('Escape');
+  await btn(page, 'Queue the next block').click(); await page.getByText('Mike Dolce style').click(); await btn(page, 'Add block').click();
+  s = await state(page); eq(s.blocks.map((b) => [b.style, b.start]), [['gironda', '2027-01-01'], ['dolce', '2027-01-29']]);
+  await shot(page, 'food');
+  await ctx.close();
+});
+
+test('a carb day counts as on plan, and yesterday can still be answered', async () => {
+  const { ctx, page } = await moved({ time: '2027-01-05T19:00:00' });
+  assert(await page.getByText('Carb meal today.').isVisible(), 'carb note');
+  assert(await page.getByText('Carb meal counts as on plan').isVisible(), 'chain note');
+  await page.locator('.note', { hasText: 'Yesterday' }).getByRole('button', { name: 'Yes' }).click();
+  eq((await state(page)).chainLog.clean, { '2027-01-04': 'y' });
+  await btn(page, /^No weed/).first().click(); await btn(page, 'I slipped today').click();
+  assert(await page.getByText('Slipped today. Day 1 is tomorrow').isVisible(), 'slip');
+  await btn(page, 'Undo').click();
+  assert(await page.getByText('Since 7 Jul').isVisible(), 'undone');
+  await ctx.close();
+});
+
+test('workout: three alternatives, today-only swap, own exercise, and rest buttons on a one-off exercise', async () => {
+  const { ctx, page, errors } = await moved();
+  await tab(page, 'Train');
+  const before = (await state(page)).programs.my4week, first = page.locator('.ex').first(), name = await first.locator('.exname b').innerText();
+  await shot(page, 'train');
+  await first.locator('.exname').click();
+  await page.locator('.alt').first().waitFor();
+  eq(await page.locator('.alt').count(), 3);
+  await shot(page, 'sheet-swap');
+  const alt = await page.locator('.alt b').first().innerText();
+  await page.locator('.alt').first().click();
+  eq(await first.locator('.exname b').innerText(), alt);
+  eq((await state(page)).programs.my4week, before, 'programme unchanged');
+  await btn(page, '+ Add an exercise').click();
+  await page.getByText('Add your own exercise').click();
+  await page.locator('#own [name="name"]').fill('Belt squat'); await page.locator('#own select').selectOption('quadriceps');
+  await btn(page, 'Save and use it').click();
+  const mine = page.locator('.ex', { hasText: 'Belt squat' });
+  await mine.getByRole('button', { name: '180', exact: true }).click();
+  eq(await mine.getByRole('button', { name: '180', exact: true }).getAttribute('aria-pressed'), 'true', 'rest choice sticks');
+  await mine.getByRole('button', { name: 'Start' }).click();
+  eq(await page.locator('#rest-clock').innerText(), '3:00');
+  await mine.getByLabel(/set 1, kg/).fill('80'); await mine.getByLabel(/set 1, reps/).fill('10');
+  await page.reload(); await tab(page, 'Train');
+  eq(await page.locator('.ex', { hasText: 'Belt squat' }).getByLabel(/set 1, kg/).inputValue(), '80', 'typed sets survive a reload');
+  await btn(page, 'Complete session').click();
+  const s = await state(page);
+  eq(s.workouts.at(-1).entries.map((e) => [e.name, e.sets]), [['Belt squat', [{ kg: 80, reps: 10 }]]]);
+  assert(await page.getByText('1 of 2 sessions this week').isVisible(), 'gym chain ticks itself');
+  assert(await page.getByText('Your last session isn\'t backed up.').isVisible(), 'warns when backup is off');
+  await shot(page, 'today-warning');
+  assert(name !== alt, 'swapped'); eq(errors, []); await ctx.close();
+});
+
+test('Drive: a completed session is sent at once, a failure is shown, and a clean browser restores it with photos', async () => {
+  const g = {}, { ctx, page, errors } = await moved({ drive: g });
+  await tab(page, 'Body'); await addPhoto(page); await shot(page, 'body');
+  const photos = await photoBytes(page);
+  await tab(page, 'More'); await shot(page, 'more');
+  await btn(page, 'Turn on Drive backup').click(); await page.getByText('Drive backup is on').waitFor();
+  eq([...g.files.values()].map((f) => f.name.replace(/photo-.*/, 'photo')), ['iron-and-eggs-2027-photo', 'iron-and-eggs-2027-latest.json', 'iron-and-eggs-2027-2027-01-01.json']);
+  g.fail = true;
+  await logSession(page);
+  await page.getByText('Your last session isn\'t backed up.').waitFor();
+  g.fail = false;
+  await btn(page, 'Try now').click();
+  await page.getByText('Your last session isn\'t backed up.').waitFor({ state: 'detached' });
+  await page.getByText('Backing up your session').waitFor({ state: 'detached' });
+  const latest = JSON.parse([...g.files.values()].find((f) => /latest/.test(f.name)).data);
+  eq(latest.state.workouts.length, 4, 'the new session is in the backup');
+  assert(g.auth.every((a) => a === 'Bearer SECRET-TOKEN'), 'signed requests');
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  assert(!stored.includes('SECRET-TOKEN') && !JSON.stringify(latest).includes('SECRET-TOKEN'), 'the token is never stored');
+  const want = await state(page);
+  eq(errors, []); await ctx.close();
+
+  const b = await open({ drive: g });
+  await btn(b.page, 'Restore from Google Drive').click();
+  await b.page.getByText('Latest').click();
+  await btn(b.page, 'Restore', true).click();
+  await b.page.getByText('Restored 4 sessions and 1 photo').waitFor();
+  const got = await state(b.page);
+  for (const k of ['workouts', 'weights', 'meals', 'measurements', 'chains', 'chainLog', 'blocks', 'photos', 'programs']) eq(got[k], want[k], k);
+  eq(await photoBytes(b.page), photos, 'photos match byte for byte');
+  await tab(b.page, 'Body'); await b.page.locator('#photos img').first().waitFor();
+  eq(b.errors, []); await b.ctx.close();
+});
+
+test('a backup file with photos restores onto a clean browser, and a broken one changes nothing', async () => {
+  const { ctx, page } = await moved();
+  await tab(page, 'Body'); await addPhoto(page); const photos = await photoBytes(page);
+  await tab(page, 'More');
+  const [dl] = await Promise.all([page.waitForEvent('download'), btn(page, 'Save a backup file, with photos').click()]);
+  const file = await dl.path(), want = await state(page);
+  const b = await open();
+  const put = (buffer) => b.page.locator('input[data-ch="restore"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer });
+  await put(fs.readFileSync(file).subarray(0, 900));
+  await b.page.getByText('can\'t be read').waitFor(); eq(await state(b.page), null);
+  await put(fs.readFileSync(file)); await btn(b.page, 'Restore', true).click();
+  await b.page.getByText('Restored 3 sessions and 1 photo').waitFor();
+  const got = await state(b.page);
+  eq(got.workouts, want.workouts); eq(got.blocks, want.blocks); eq(await photoBytes(b.page), photos);
+  await ctx.close(); await b.ctx.close();
+});
+
+test('barcode and photo entry add new food, and a cancelled photo is not kept', async () => {
+  const { ctx, page, errors } = await moved(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  await ctx.route(/openfoodfacts\.org/, (r) => r.fulfill({ headers: cors, json: { status: 1, product: { product_name: 'Skyr', nutriments: { 'energy-kcal_100g': 60, proteins_100g: 11, fat_100g: 0.2, carbohydrates_100g: 4 } } } }));
+  let sent = '';
+  await ctx.route(/generativelanguage\.googleapis\.com/, (r) => { sent = r.request().headers()['x-goog-api-key'] || sent; return r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ headers: cors, json: { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ kind: 'meal', notes: '', items: [{ name: 'Rice', grams: 200, kcal: 260, protein_g: 5, carbs_g: 56, fat_g: 1, confidence: 'medium' }] }) }] } }] } }); });
+  await tab(page, 'More'); await btn(page, 'Gemini', true).click();
+  await page.locator('[data-form="ai-key"] input').fill('test-key'); await page.locator('[data-form="ai-key"] button').click();
+  assert(!JSON.stringify(await state(page)).includes('test-key'), 'the key stays out of the data');
+  await tab(page, 'Food'); await btn(page, 'Barcode').click();
+  await page.locator('[data-form="code"] input').fill('5012345678900'); await btn(page, 'Look up').click();
+  await page.getByLabel('Grams eaten').fill('150'); await btn(page, 'Add to the log').click();
+  let s = await state(page); eq([s.meals.at(-1).name, s.meals.at(-1).kcal, s.meals.at(-1).p], ['Skyr, 150 g', 90, 16.5]);
+  const pick = () => page.locator('input[data-ch="meal-photo"]').setInputFiles({ name: 'f.png', mimeType: 'image/png', buffer: JPG });
+  await pick(); await btn(page, 'Work it out with Gemini').click();
+  await page.locator('[data-k="grams"]').fill('100'); await btn(page, 'Add 1 food').click();
+  s = await state(page); eq([s.meals.at(-1).name, s.meals.at(-1).kcal, s.meals.at(-1).c], ['Rice, 100 g', 130, 28]); eq(sent, 'test-key');
+  await page.getByText('Added 1 food').waitFor(); eq((await photoBytes(page)).length, 1);
+  await ctx.clock.setFixedTime(new Date('2027-01-01T19:05:00Z'));
+  await pick(); await page.getByRole('dialog').waitFor(); await btn(page, 'Close').click(); await page.waitForTimeout(200);
+  eq((await photoBytes(page)).length, 1, 'cancelled photo removed');
+  eq(errors, []); await ctx.close();
+});
+
+test('waist, the trend and the end-of-block review', async () => {
+  const { ctx, page, errors } = await moved({ time: '2027-01-29T09:00:00' });
+  await page.getByLabel('Waist at the navel (cm)').fill('94.5'); await page.locator('#kg').focus();
+  eq((await state(page)).measurements.at(-1), { date: '2027-01-29', waist: 94.5 });
+  await btn(page, 'See the review').click();
+  assert(await page.getByRole('dialog', { name: 'Block review' }).getByText('0 of 28').isVisible(), 'days on plan');
+  await shot(page, 'sheet-review'); await page.keyboard.press('Escape');
+  await tab(page, 'Body');
+  eq(await page.locator('#trend svg').count(), 2);
+  await page.locator('#trend svg').first().click();
+  assert(/kg/.test(await page.locator('#readout').innerText()), 'the chart reads out a day');
+  eq(errors, []); await ctx.close();
+});
+
+test('every screen fits a small phone and the app opens offline', async () => {
+  const { ctx, page, errors } = await moved({ sw: 'allow', time: null });
+  await page.setViewportSize({ width: 340, height: 640 });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(async () => (await (await caches.open('ironeggs-v1.0')).keys()).length > 25);
+  await ctx.setOffline(true); server.closeAllConnections();
+  await page.reload();
+  for (const t of ['Today', 'Train', 'Food', 'Body', 'More']) {
+    await tab(page, t);
+    const over = await page.evaluate(() => [...document.querySelectorAll('main *, #bar *, #nav *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.sr, svg')).map((e) => e.className || e.tagName));
+    eq(over, [], `${t} overflows`);
+  }
+  await tab(page, 'Train'); await page.locator('.exname').first().click(); await page.locator('.alt').first().waitFor();
+  eq(errors, []); await ctx.close();
+});
+
+const results = await Promise.all([0, 1, 2].map(async (lane) => {
+  let ok = 0;
+  for (const [i, [name, fn]] of tests.entries()) {
+    if (i % 3 !== lane) continue;
+    try { await fn(); ok++; console.log(`  ✓ ${name}`); } catch (e) { console.log(`  ✗ ${name}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`); }
+  }
+  return ok;
+}));
+await browser.close(); server.close();
+const passed = results.reduce((a, b) => a + b, 0);
+console.log(`\n${passed}/${tests.length} passed`);
+process.exit(passed === tests.length ? 0 : 1);

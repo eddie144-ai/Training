@@ -1,0 +1,55 @@
+// Start-up, the tab bar and drawing the current screen.
+/* global Photos */
+import { KEY, app, follow, load, save } from './store.js';
+import { $, closeSheet, listen, on, render, setPainter, toast, ui } from './ui.js';
+import { plural, today } from './util.js';
+import { Drive } from './drive.js';
+import { viewToday } from './view-today.js';
+import { tick, viewTrain } from './view-train.js';
+import { viewFood } from './view-food.js';
+import { afterBody, viewBody } from './view-body.js';
+import { backupBar, paintDrive, viewFirst, viewMore } from './view-more.js';
+
+const TABS = [['today', 'Today', viewToday], ['train', 'Train', viewTrain], ['food', 'Food', viewFood], ['body', 'Body', viewBody], ['more', 'More', viewMore]];
+let shown = '', drawnOn = '';
+setPainter(() => {
+  const y = window.scrollY;
+  document.documentElement.dataset.contrast = app.S?.settings.highContrast ? 'high' : 'normal';
+  $('bar').innerHTML = backupBar();
+  $('nav').hidden = !app.S;
+  if (!app.S) { $('view').innerHTML = viewFirst(); return; }
+  drawnOn = today();
+  $('nav').innerHTML = TABS.map(([k, t]) => `<button data-act="go" data-v="${k}" ${k === ui.tab ? 'aria-current="page"' : ''}>${t}</button>`).join('');
+  $('view').innerHTML = (TABS.find(([k]) => k === ui.tab) || TABS[0])[2]();
+  if (ui.tab === 'body') afterBody();
+  tick();
+  window.scrollTo(0, shown === ui.tab ? y : 0);
+  shown = ui.tab;
+});
+on({ go: (el) => { ui.tab = el.dataset.v; closeSheet(); render(); } });
+
+const typing = () => !!$('sheet-wrap') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+function catchUp() {
+  const r = follow();
+  if (r?.added) toast(`${plural(r.added, 'new entry').replace('entrys', 'entries')} from the current app`);
+  return !!(r?.added || r?.updated);
+}
+listen();
+load();
+catchUp();
+if (app.S) save(); // proves storage works before anything is typed
+render();
+Drive.start({
+  getState: () => app.S, save, today, photos: () => Photos.all(),
+  onStatus: () => { $('bar').innerHTML = backupBar(); paintDrive(); },
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !app.S) return;
+  const changed = catchUp();
+  if ((changed || drawnOn !== today()) && !typing()) render();
+  Drive.onVisible();
+});
+// Open in two tabs: take the other tab's save rather than writing over it.
+window.addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) { load(); if (!typing()) render(); } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+navigator.storage?.persist?.().catch(() => {});

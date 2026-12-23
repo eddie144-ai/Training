@@ -47,6 +47,8 @@ jobs:
         run: node --test gym-fuel/tests/library.test.mjs
       - name: Iron & Eggs Garmin and meals
         run: node --test gym-fuel/tests/garmin.test.mjs gym-fuel/tests/meals.test.mjs
+      - name: Iron & Eggs 2027 logic
+        run: node --test iron-eggs/tests/logic.test.mjs
 
   browser-apps:
     name: Phone apps (Playwright)
@@ -65,6 +67,9 @@ jobs:
       - name: Gym & Fuel
         if: ${{ !cancelled() }}
         run: node gym-fuel/tests/app.test.mjs
+      - name: Iron & Eggs 2027
+        if: ${{ !cancelled() }}
+        run: node iron-eggs/tests/app.test.mjs
       - name: Shredded System
         if: ${{ !cancelled() }}
         run: node shredded-system/tests/app.test.mjs
