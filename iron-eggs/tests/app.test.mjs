@@ -2,6 +2,7 @@
 //   npm i --no-save playwright   then, from the repo root:  node iron-eggs/tests/app.test.mjs [screenshot folder]
 import { chromium } from 'playwright';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +58,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
 // A tiny Google: sign-in, upload, update, list and download.
 async function fakeDrive(ctx, g) {
   g.files ||= new Map(); g.fail ||= false; g.auth ||= [];
+  const sum = (id) => createHash('md5').update(g.files.get(id).data).digest('hex');
   await ctx.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{oauth2:{initTokenClient:(o)=>({requestAccessToken:()=>setTimeout(()=>o.callback({access_token:"SECRET-TOKEN",expires_in:3600}),5)})}}};' }));
   await ctx.route(/^https:\/\/www\.googleapis\.com\//, async (r) => {
     const q = r.request(), u = new URL(q.url()), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -69,9 +71,10 @@ async function fakeDrive(ctx, g) {
       const meta = JSON.parse(text.split('\r\n\r\n')[1].split(`\r\n--${b}`)[0]);
       const start = text.indexOf('\r\n\r\n', text.indexOf(`--${b}`, 5)) + 4, nid = `f${g.files.size + 1}`;
       g.files.set(nid, { ...meta, data: body.subarray(start, text.lastIndexOf(`\r\n--${b}--`)) });
-      return r.fulfill({ headers: cors, json: { id: nid } });
+      return r.fulfill({ headers: cors, json: { id: nid, md5Checksum: sum(nid) } });
     }
-    if (q.method() === 'PATCH') { g.files.get(id).data = body; return r.fulfill({ headers: cors, json: { id } }); }
+    if (q.method() === 'PATCH') { g.files.get(id).data = body; return r.fulfill({ headers: cors, json: { id, md5Checksum: sum(id) } }); }
+    if (id && u.searchParams.get('fields')) return g.files.has(id) ? r.fulfill({ headers: cors, json: { md5Checksum: sum(id) } }) : r.fulfill({ status: 404, headers: cors, body: '{}' });
     if (id) return g.files.has(id) ? r.fulfill({ headers: { ...cors, 'content-type': g.files.get(id).mimeType }, body: g.files.get(id).data }) : r.fulfill({ status: 404, headers: cors, body: '' });
     return r.fulfill({ headers: cors, json: { files: [...g.files].filter(([, f]) => f.mimeType === 'application/json').map(([i, f]) => ({ id: i, name: f.name, modifiedTime: '2027-01-01T19:00:00Z' })) } });
   });
@@ -406,6 +409,25 @@ test('Drive: a completed session is sent at once, a failure is shown, and a clea
   eq(await photoBytes(b.page), photos, 'photos match byte for byte');
   await tab(b.page, 'Body'); await b.page.locator('#photos img').first().waitFor();
   eq(b.errors, []); await b.ctx.close();
+});
+
+test('Drive: a log that lacks sessions never replaces a fuller backup, and can add them', async () => {
+  const g = {}, { ctx, page, errors } = await moved({ drive: g });
+  await tab(page, 'More'); await btn(page, 'Turn on Drive backup').click(); await page.getByText('Drive backup is on').waitFor();
+  const file = [...g.files.values()].find((f) => /latest/.test(f.name)), full = JSON.parse(file.data);
+  full.state.workouts.push({ ...full.state.workouts[0], id: 'other-phone', date: '2026-12-30', at: '2026-12-30T18:00:00.000Z' });
+  file.data = Buffer.from(JSON.stringify(full)); // another phone wrote it
+  await btn(page, 'Back up now').click();
+  await page.getByText('Your Drive backup has 1 session that this log doesn').waitFor();
+  eq(JSON.parse(file.data).state.workouts.length, 4, 'not replaced');
+  await shot(page, 'drive-ahead');
+  await page.reload(); await page.getByText('Backup paused.').waitFor();
+  await btn(page, 'Look').click(); await btn(page, 'See what\'s missing here').click();
+  await btn(page, 'Add what\'s missing').click();
+  await page.getByText('Backup paused.').waitFor({ state: 'detached' });
+  assert((await state(page)).workouts.some((w) => w.id === 'other-phone'), 'added here');
+  eq(JSON.parse(file.data).state.workouts.length, 4);
+  eq(errors, []); await ctx.close();
 });
 
 test('a backup file with photos restores onto a clean browser, and a broken one changes nothing', async () => {

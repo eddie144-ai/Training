@@ -11,6 +11,7 @@ const Drive = (() => {
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const GSI_SRC = 'https://accounts.google.com/gsi/client';
   const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+  const FILES = 'https://www.googleapis.com/drive/v3/files';
   const DEBOUNCE_MS = 45000;
   const STALE_MS = 6 * 60 * 60 * 1000;
   const TOKEN_SKEW_MS = 60 * 1000;
@@ -40,6 +41,7 @@ const Drive = (() => {
   let failStreak = 0;
   let debounceMs = DEBOUNCE_MS;
   let backoffBaseMs = BACKOFF_BASE_MS;
+  let lastSum = ''; // Drive's checksum of the file just written
 
   const now = () => (host && host.now ? host.now() : Date.now());
   const today = () => (host && host.today ? host.today() : isoDay(new Date(now())));
@@ -194,7 +196,7 @@ const Drive = (() => {
   }
   async function putOne(name, id, json) {
     if (id) {
-      const res = await authed(`${UPLOAD}/${encodeURIComponent(id)}?uploadType=media`, {
+      const res = await authed(`${UPLOAD}/${encodeURIComponent(id)}?uploadType=media&fields=id,md5Checksum`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: json,
@@ -202,10 +204,11 @@ const Drive = (() => {
       if (res.status === 404) return putOne(name, '', json);
       if (res.status === 401) { token = null; silentFails += 1; }
       if (!res.ok) throw httpError(res.status);
+      try { lastSum = (await res.json()).md5Checksum || ''; } catch { lastSum = ''; }
       return id;
     }
     const built = multipart(name, json);
-    const res = await authed(`${UPLOAD}?uploadType=multipart`, {
+    const res = await authed(`${UPLOAD}?uploadType=multipart&fields=id,md5Checksum`, {
       method: 'POST',
       headers: { 'Content-Type': built.type },
       body: built.body,
@@ -215,7 +218,63 @@ const Drive = (() => {
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     if (!data || !data.id) throw httpError(500);
+    lastSum = data.md5Checksum || '';
     return data.id;
+  }
+
+  // ---- another copy of the app (a second browser, phone or restored backup) may have written the latest file since
+  // this one did. Its sessions must not be replaced by a log that lacks them.
+  const SAME = { workouts: (x) => x.id, meals: (x) => x.id, weights: (x) => x.date, measurements: (x) => x.date };
+  function lacking(s, other) {
+    const out = {};
+    for (const [k, key] of Object.entries(SAME)) {
+      const have = new Set((s[k] || []).map(key));
+      out[k] = (Array.isArray(other?.[k]) ? other[k] : []).filter((x) => x && key(x) && !have.has(key(x)));
+    }
+    return out;
+  }
+  async function readFile(query) {
+    const res = await authed(`${FILES}/${encodeURIComponent(state().settings.driveLatestId)}?${query}`, { method: 'GET', headers: {} });
+    if (res.status === 404) return null;
+    if (res.status === 401) { token = null; silentFails += 1; }
+    if (!res.ok) throw httpError(res.status);
+    return res;
+  }
+  async function latestState() {
+    const res = await readFile('alt=media');
+    try { return res ? JSON.parse(await res.text()).state : null; } catch { return null; } // not a backup: nothing to protect
+  }
+  // What the latest backup has and this log lacks, as counts, or null when it is safe to replace.
+  async function aheadOf(s) {
+    if (!s.settings.driveLatestId) return null;
+    const res = await readFile('fields=md5Checksum');
+    if (!res) { s.settings.driveNewSet = today(); return null; } // gone, or a different Google account
+    const sum = (await res.json()).md5Checksum;
+    if (sum && sum === s.settings.driveSum) return null; // still the file this copy wrote
+    const more = lacking(s, await latestState()), n = Object.values(more).reduce((a, x) => a + x.length, 0);
+    return n ? { sessions: more.workouts.length, other: n - more.workouts.length } : null;
+  }
+  // Adds what the latest backup has and this log lacks. Nothing here is changed or removed.
+  async function combine() {
+    const s = state();
+    if (!s || !enabled()) return -1;
+    let other;
+    try { other = await latestState(); } catch { lastError = 'http'; notify(); return -1; }
+    const more = lacking(s, other);
+    for (const [k, list] of Object.entries(more)) if (list.length) s[k] = [...(s[k] || []), ...list].sort((a, b) => String(a.at || a.date).localeCompare(String(b.at || b.date)));
+    for (const x of other?.customExercises || []) if (!(s.customExercises ||= []).some((c) => c.id === x.id)) s.customExercises.push(x);
+    for (const k of ['programs', 'exAliases']) s[k] = { ...(other?.[k] || {}), ...(s[k] || {}) };
+    persist();
+    await upload(true);
+    return more.workouts.length;
+  }
+  // Leaves the fuller backup where it is and starts new files for this log.
+  function keepSeparate() {
+    const st = state()?.settings;
+    if (!st || !enabled()) return Promise.resolve('off');
+    for (const k of ['driveLatestId', 'driveDailyId', 'driveDailyOn', 'driveSum', 'driveAhead']) delete st[k];
+    persist();
+    return upload(true);
   }
 
   function armBackoff() {
@@ -266,12 +325,14 @@ const Drive = (() => {
     lastError = '';
     notify();
     try {
+      const ahead = await aheadOf(s);
+      if (ahead) { s.settings.driveAhead = ahead; s.settings.drivePending = true; lastError = 'ahead'; persist(); return 'ahead'; }
+      delete s.settings.driveAhead;
       const json = JSON.stringify({ kind: 'gym-fuel-backup', at: new Date().toISOString(), state: s });
       const latestId = await putOne('iron-and-eggs-latest.json', s.settings.driveLatestId || '', json);
-      if (s.settings.driveLatestId !== latestId) {
-        s.settings.driveLatestId = latestId;
-        persist();
-      }
+      s.settings.driveLatestId = latestId;
+      s.settings.driveSum = lastSum;
+      persist();
       const day = today();
       const sameDay = s.settings.driveDailyOn === day && s.settings.driveDailyId;
       const dailyId = await putOne(`iron-and-eggs-${day}.json`, sameDay ? s.settings.driveDailyId : '', json);
@@ -433,11 +494,13 @@ const Drive = (() => {
       lastUpload: settings.lastDriveUpload || '',
       error: lastError,
       shrink: !!(s && shrinkBlocked(s)),
+      ahead: (settings.driveAuto && settings.driveAhead) || null,
+      newSet: settings.driveNewSet || '',
       busy,
     };
   }
 
   return {
-    available, baseline, start, afterSave, onVisible, enable, disable, uploadNow, reconnect, confirmShrink, status,
+    available, baseline, start, afterSave, onVisible, enable, disable, uploadNow, reconnect, confirmShrink, keepSeparate, combine, status,
   };
 })();

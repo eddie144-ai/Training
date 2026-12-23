@@ -44,12 +44,14 @@ on({
 });
 
 // ---- backup state, shown on every screen when something needs doing
+const aheadText = (a) => [a.sessions && plural(a.sessions, 'session'), a.other && `${a.other} other ${a.other === 1 ? 'entry' : 'entries'}`].filter(Boolean).join(' and ');
 export function backupBar() {
   if (!app.saved) return '<div class="bar bad" role="alert"><b>Not saving.</b> This phone\'s storage is full or blocked. Save a backup file now, then free some space.<button data-act="save-file">Save backup file</button></div>';
   if (!S()) return '';
   const d = Drive.status(), need = S().settings.needBackup;
   if (d.busy && need) return '<div class="bar" role="status">Backing up your session…</div>';
   if (d.enabled && d.shrink) return '<div class="bar bad" role="alert"><b>Backup paused.</b> This log is much smaller than the last backup, so it wasn\'t sent.<button data-act="go" data-v="more">Look</button></div>';
+  if (d.ahead) return `<div class="bar bad" role="alert"><b>Backup paused.</b> Your Drive backup has ${aheadText(d.ahead)} that this log doesn't, so it hasn't been replaced.<button data-act="drive-ahead">Look</button></div>`;
   const why = { offline: 'You\'re offline. It will retry when you\'re back.', reconnect: 'Google needs you to sign in again.', auth: 'Google sign-in didn\'t finish.', http: 'Google Drive didn\'t answer. It will retry.' }[d.error];
   if (d.enabled && (need || d.pending) && why) return `<div class="bar bad" role="alert"><b>${need ? 'Your last session isn\'t backed up.' : 'The last backup failed.'}</b> ${why}<span class="row"><button data-act="${['reconnect', 'auth'].includes(d.error) ? 'drive-reconnect' : 'drive-now'}">${['reconnect', 'auth'].includes(d.error) ? 'Sign in' : 'Try now'}</button><button data-act="save-file">Save a file</button></span></div>`;
   if (need && !d.enabled) return '<div class="bar bad" role="alert"><b>Your last session isn\'t backed up.</b> Automatic backup is off.<span class="row"><button data-act="drive-on">Turn on Drive backup</button><button data-act="save-file">Save a file</button></span></div>';
@@ -64,7 +66,7 @@ function driveLine() {
 export function viewMore() {
   const s = S(), st = s.settings, d = Drive.status(), old = oldState(), ai = FoodAI.getProvider(), pics = Backgrounds.list();
   return `${card('Backup', `<p id="drive-line">${driveLine()}</p>
-      ${d.enabled ? `<div class="grid2"><button class="primary" data-act="drive-now">Back up now</button><button data-act="drive-off">Turn off</button></div>${d.shrink ? '<p class="bad">This log has over 30% fewer records than the last backup. Send it only if you meant to delete them.</p><button data-act="drive-shrink">Send the smaller log</button>' : ''}`
+      ${d.enabled ? `<div class="grid2"><button class="primary" data-act="drive-now">Back up now</button><button data-act="drive-off">Turn off</button></div>${d.newSet ? `<p class="note">Your earlier backup file wasn't found in this Google account, so a new set was started on ${fmtDate(d.newSet)}. If you have more than one Google account, the older backups are in the other one.</p><button data-act="drive-newset">OK</button>` : ''}${d.shrink ? '<p class="bad">This log has over 30% fewer records than the last backup. Send it only if you meant to delete them.</p><button data-act="drive-shrink">Send the smaller log</button>' : ''}`
     : '<p>Backs up to your own Google Drive when you complete a session, and soon after other changes. Your progress and meal photos are included.</p><button class="primary" data-act="drive-on">Turn on Drive backup</button>'}
       <button data-act="save-file">Save a backup file, with photos</button>
       <div class="grid2"><label class="btn">Use a backup file<input class="sr" type="file" accept=".json,application/json" data-ch="restore"></label><button data-act="drive-restore">Restore from Drive</button></div>
@@ -99,6 +101,9 @@ on({
   'drive-off': () => { Drive.disable(); render(); },
   'drive-now': () => Drive.uploadNow(),
   'drive-reconnect': () => Drive.reconnect(),
+  'drive-ahead': () => sheet('Two different logs', `<p>Your Drive backup has ${aheadText(Drive.status().ahead)} that this log doesn't. You may have logged in another browser or on another phone.</p><button class="primary" data-act="drive-pick" data-id="${esc(S().settings.driveLatestId)}">See what's missing here</button><button data-act="drive-separate">Keep both, in separate backups</button>`),
+  'drive-separate': () => { closeSheet(); Drive.keepSeparate().then(() => render()); },
+  'drive-newset': () => { delete S().settings.driveNewSet; save(); render(); },
   'drive-shrink': () => Drive.confirmShrink(),
   recheck: () => {
     const r = checkImport(oldState(), S()), odd = r.rows.filter((x) => x.ok !== x.total);
@@ -169,6 +174,7 @@ on({
     adopt(plan.state);
     if (!save()) { app.S = was; save(); render(); toast('Not enough storage for that backup. Nothing was changed.'); return; }
     const n = plan.added.workouts || 0;
+    if (S().settings.driveAhead) Drive.uploadNow();
     closeSheet(); render(); toast(n ? `Added ${plural(n, 'session')} from the backup` : 'Added what was missing');
   },
 });

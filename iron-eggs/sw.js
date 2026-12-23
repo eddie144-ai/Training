@@ -1,6 +1,6 @@
 // Offline copy of Iron & Eggs 2027. Bump VERSION whenever a file below changes, including the shared gym-fuel/ ones.
 // Network first, so an update shows on the next online open; the cache is only used when offline.
-const VERSION = 'ironeggs-v1.7';
+const VERSION = 'ironeggs-v1.8';
 const OLD = '../gym-fuel/';
 const FILES = ['./', './index.html', './style.css', './manifest.json',
   ...['app', 'backgrounds', 'backup', 'blocks', 'chains', 'charts', 'custom', 'drive', 'importer', 'reset', 'store', 'talk', 'training', 'ui', 'util', 'view-body', 'view-custom', 'view-food', 'view-more', 'view-today', 'view-train'].map((f) => `./js/${f}.js`),
