@@ -169,6 +169,28 @@ test('straight talk names one problem, opens the skipped workout, and stays away
   eq(errors, []); await ctx.close();
 });
 
+test('background photos stay on the phone, change with the tab, survive a reload and can be removed', async () => {
+  const { ctx, page, errors } = await moved();
+  assert(await page.locator('#logo').isVisible(), 'Today has the full logo');
+  await tab(page, 'More');
+  assert(!await page.locator('#logo').isVisible() && await page.locator('#top').isVisible(), 'other tabs have the small bar');
+  const pics = await page.evaluate(() => ['#fff', '#c33', '#33c'].map((c) => { const x = Object.assign(document.createElement('canvas'), { width: 60, height: 90 }), g = x.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 60, 90); return x.toDataURL('image/png').split(',')[1]; }));
+  await page.locator('[data-ch="bg-add"]').setInputFiles([...pics.map((p, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: Buffer.from(p, 'base64') })), { name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') }]);
+  await page.getByText('3 of 4 photos added').waitFor();
+  eq(await page.locator('.pics button').count(), 3);
+  const src = () => page.evaluate(() => document.querySelector('#backdrop').lastElementChild.src), seen = new Set();
+  for (const t of ['Today', 'Train', 'Food']) { await tab(page, t); seen.add(await src()); }
+  eq(seen.size, 3, 'each tab change brings the next photo');
+  const [dl] = await (async () => { await tab(page, 'More'); return Promise.all([page.waitForEvent('download'), btn(page, 'Save a backup file').click()]); })();
+  const file = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  eq(file.photos.length, 0, 'no background goes into a backup'); assert(!/backdrop|background/i.test(JSON.stringify(file.state)), 'nor into the log');
+  await page.reload(); await page.locator('#backdrop img').first().waitFor();
+  await tab(page, 'More');
+  for (let n = 3; n > 0; n--) { await page.locator('.pics button').first().click(); await btn(page, 'Remove', true).click(); await page.waitForFunction((k) => document.querySelectorAll('.pics button').length === k, n - 1); }
+  eq(await page.locator('#backdrop img').count(), 0, 'back to the plain background');
+  eq(errors, []); await ctx.close();
+});
+
 test('plates adjust by meat and eggs, undo works, and yesterday repeats', async () => {
   const { ctx, page } = await moved();
   await btn(page, /Change amounts: 250 g steak/).click();
@@ -339,6 +361,17 @@ test('a backup file with photos restores onto a clean browser, and a broken one 
   const got = await state(b.page);
   eq(got.workouts, want.workouts); eq(got.blocks, want.blocks); eq(await photoBytes(b.page), photos);
   await ctx.close(); await b.ctx.close();
+});
+
+test('a camera that fails late leaves the barcode being typed alone', async () => {
+  const { ctx, page, errors } = await moved();
+  await page.evaluate(() => { Scan.canScan = () => true; Scan.start = () => new Promise((ok, no) => { window.failCamera = no; }); });
+  await tab(page, 'Food'); await btn(page, 'Barcode').click();
+  await page.locator('[data-form="code"] input').fill('50123');
+  await page.evaluate(() => window.failCamera(new Error('no camera')));
+  await page.getByText('The camera isn\'t available').waitFor();
+  eq(await page.locator('[data-form="code"] input').inputValue(), '50123'); eq(await page.locator('#cam').count(), 0);
+  eq(errors, []); await ctx.close();
 });
 
 test('barcode and photo entry add new food, and a cancelled photo is not kept', async () => {

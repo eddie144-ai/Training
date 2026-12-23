@@ -6,6 +6,7 @@ import { esc, fmtDate, plural, today } from './util.js';
 import { OLD_KIND, makeBackup, readBackup } from './backup.js';
 import { LABELS, addMissing, checkImport, fresh, importLegacy, seenFrom } from './importer.js';
 import { Drive } from './drive.js';
+import { Backgrounds } from './backgrounds.js';
 
 const photosAll = async () => { try { return await Photos.all(); } catch { return []; } };
 const table = (rows) => `<table><thead><tr><th>What</th><th>Current app</th><th>Here</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.ok === r.total ? '' : 'bad'}"><td>${esc(r.label)}</td><td>${r.total}</td><td>${r.ok === r.total ? '✓ ' : ''}${r.ok}</td></tr>`).join('')}</tbody></table>`;
@@ -60,7 +61,7 @@ function driveLine() {
   return `${d.busy ? 'Backing up…' : d.error === 'empty' ? 'Nothing to back up yet.' : d.error || d.pending ? 'Not up to date.' : 'On.'} ${last}`;
 }
 export function viewMore() {
-  const s = S(), st = s.settings, d = Drive.status(), old = oldState(), ai = FoodAI.getProvider();
+  const s = S(), st = s.settings, d = Drive.status(), old = oldState(), ai = FoodAI.getProvider(), pics = Backgrounds.list();
   return `${card('Backup', `<p id="drive-line">${driveLine()}</p>
       ${d.enabled ? `<div class="grid2"><button class="primary" data-act="drive-now">Back up now</button><button data-act="drive-off">Turn off</button></div>${d.shrink ? '<p class="bad">This log has over 30% fewer records than the last backup. Send it only if you meant to delete them.</p><button data-act="drive-shrink">Send the smaller log</button>' : ''}`
     : '<p>Backs up to your own Google Drive when you complete a session, and soon after other changes. Your progress and meal photos are included.</p><button class="primary" data-act="drive-on">Turn on Drive backup</button>'}
@@ -71,8 +72,20 @@ export function viewMore() {
   ${card('Chains', `${s.chains.filter((c) => c.archived).map((c) => `<button class="line" data-act="chain" data-id="${esc(c.id)}"><span>${esc(c.name)}</span><span class="muted">hidden</span></button>`).join('')}<button data-act="chain-new">Add a chain</button>`)}
   ${card('Photo food logging', `<div class="seg">${[...(FoodAI.getFreeUrl() ? [['free', 'Free']] : []), ['gemini', 'Gemini'], ['claude', 'Claude']].map(([v, t]) => `<button data-act="ai" data-v="${v}" aria-pressed="${ai === v}">${t}</button>`).join('')}</div>
       ${ai === 'free' ? '<p class="muted">No key needed.</p>' : `<form data-form="ai-key" class="row">${field(`${FoodAI.providerName()} API key`, 'name="key" type="password" autocomplete="off"')}<button>Save</button></form><p class="muted">${FoodAI.ready() ? '✓ A key is saved on this phone.' : 'No key on this phone yet.'} Keys stay in this browser and are never in a backup. The photo goes only to that company.</p>${FoodAI.ready() ? '<button class="quiet" data-act="ai-clear">Remove the key</button>' : ''}`}`)}
+  ${card('Background photos', `<p>${pics.length ? 'A different photo shows each time you open the app or change tab.' : 'Put your own photos behind the app. Pick as many as you like at once.'}</p>
+      ${pics.length ? `<div class="grid4 pics">${pics.map((p, i) => `<button data-act="bg-remove" data-id="${esc(p.id)}" aria-label="Remove background photo ${i + 1}"><img src="${p.url}" alt=""><span aria-hidden="true">✕</span></button>`).join('')}</div>` : ''}
+      <label class="btn">Add photos<input class="sr" type="file" accept="image/*" multiple data-ch="bg-add"></label>
+      <p class="muted">They stay on this phone and are never uploaded or put in a backup.${pics.length && st.highContrast ? ' High contrast hides them.' : ''}</p>`)}
   ${card('Display', `<label class="check"><input type="checkbox" data-ch="contrast" ${st.highContrast ? 'checked' : ''}> High contrast</label>`)}`;
 }
+onChange({ 'bg-add': async (el) => {
+  const files = [...el.files];
+  if (!files.length) return;
+  toast('Adding photos…');
+  const n = await Backgrounds.add(files);
+  render(); toast(n === files.length ? `${plural(n, 'photo')} added` : `${n} of ${plural(files.length, 'photo')} added. The rest couldn't be read or stored.`);
+} });
+on({ 'bg-remove': (el) => ask('Remove this photo from the background? The copy in your gallery stays.', 'Remove', async () => { await Backgrounds.remove(el.dataset.id); closeSheet(); render(); }) });
 export const paintDrive = () => { const l = $('drive-line'); if (l) l.textContent = driveLine(); };
 on({
   'save-file': async () => {

@@ -165,7 +165,7 @@ onSubmit({ grams: (f) => { const g = num(f.get('g')), x = gramsFood; if (!(g > 0
 // ---- barcode
 let scanning = null;
 function drawScan(msg = '') {
-  sheet('Scan a barcode', `${scanning.camera ? '<video id="cam" playsinline muted aria-label="Camera"></video>' : ''}<form data-form="code" class="row">${field('Barcode number', 'name="code" inputmode="numeric" required', scanning.code || '')}<button>Look up</button></form>${msg ? `<p role="status">${esc(msg)}</p>` : ''}<p class="muted">Looks the number up in Open Food Facts. Only the barcode is sent.</p>`, () => { Scan.stop(); scanning = null; });
+  sheet('Scan a barcode', `${scanning.camera ? '<video id="cam" playsinline muted aria-label="Camera"></video>' : ''}<form data-form="code" class="row">${field('Barcode number', 'name="code" inputmode="numeric" required', scanning.code || '')}<button>Look up</button></form><p id="scan-say" role="status">${esc(msg)}</p><p class="muted">Looks the number up in Open Food Facts. Only the barcode is sent.</p>`, () => { Scan.stop(); scanning = null; });
 }
 async function lookup(code) {
   const me = scanning;
@@ -182,7 +182,7 @@ on({ scan: async () => {
   const me = (scanning = { camera: Scan.canScan(), code: '' });
   drawScan();
   if (!me.camera) return;
-  try { await Scan.start($('cam'), lookup); if (scanning !== me) Scan.stop(); } catch { Scan.stop(); if (scanning === me && !me.code) { me.camera = false; drawScan('The camera isn\'t available. Type the number under the barcode.'); } }
+  try { await Scan.start($('cam'), lookup); if (scanning !== me) Scan.stop(); } catch { Scan.stop(); if (scanning === me && !me.code) { me.camera = false; $('cam')?.remove(); $('scan-say').textContent = 'The camera isn\'t available. Type the number under the barcode.'; } }
 } });
 onSubmit({ code: (f) => { const c = String(f.get('code')).trim(); if (Scan.validCode(c)) lookup(c); else toast('A barcode has 8 to 14 digits'); } });
 

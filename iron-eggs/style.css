@@ -13,6 +13,21 @@ html { background: var(--bg); }
 body { margin: 0; font: 16px/1.45 "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
 header { display: flex; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 4px; max-width: 640px; margin: auto; }
 header img { border-radius: 50%; }
+#logo { display: block; width: calc(100% - 24px); max-width: 616px; height: auto; aspect-ratio: 960 / 440; object-fit: cover; border-radius: 14px; margin: calc(12px + env(safe-area-inset-top, 0px)) auto 4px; }
+
+/* Your photos behind the app. Dimmed, and the cards let a little through, so text stays readable on any photo. */
+#backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+#backdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; filter: brightness(.7); animation: appear .5s; }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #backdrop img { animation: none; } }
+[data-photo]:not([data-contrast="high"]) { --card: rgb(24 29 33 / .7); --muted: #b9c2c7; }
+[data-photo]:not([data-contrast="high"]) :is(.sheet, nav) { background: #1e2428; }
+[data-photo]:not([data-contrast="high"]) .datenav { background: var(--card); border-radius: 14px; }
+[data-photo]:not([data-contrast="high"]) #top { width: fit-content; background: var(--card); border-radius: 14px; margin: calc(8px + env(safe-area-inset-top, 0px)) 12px 0; padding: 8px 14px 8px 8px; }
+[data-contrast="high"] #backdrop { display: none; }
+.pics button { padding: 0; aspect-ratio: 3 / 4; overflow: hidden; }
+.pics img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.pics span { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; background: #000b; line-height: 26px; font-size: 14px; }
 h1, h2, .count b, .big, .clockbar b { font-family: var(--head); font-weight: 800; }
 h1 { margin: 0; font-size: 24px; line-height: 1; }
 h1 span { color: var(--yolk); }

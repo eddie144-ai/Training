@@ -4,6 +4,7 @@ import { KEY, app, follow, load, save } from './store.js';
 import { $, closeSheet, listen, on, render, setPainter, toast, ui } from './ui.js';
 import { plural, today } from './util.js';
 import { Drive } from './drive.js';
+import { Backgrounds } from './backgrounds.js';
 import { viewToday } from './view-today.js';
 import { tick, viewTrain } from './view-train.js';
 import { viewFood } from './view-food.js';
@@ -17,12 +18,15 @@ setPainter(() => {
   document.documentElement.dataset.contrast = app.S?.settings.highContrast ? 'high' : 'normal';
   $('bar').innerHTML = backupBar();
   $('nav').hidden = !app.S;
+  // The full logo opens Today and the first run; the other tabs keep the small bar.
+  $('logo').hidden = !!app.S && ui.tab !== 'today'; $('top').hidden = !$('logo').hidden;
   if (!app.S) { $('view').innerHTML = viewFirst(); return; }
   drawnOn = today();
   $('nav').innerHTML = TABS.map(([k, t]) => `<button data-act="go" data-v="${k}" ${k === ui.tab ? 'aria-current="page"' : ''}>${t}</button>`).join('');
   $('view').innerHTML = (TABS.find(([k]) => k === ui.tab) || TABS[0])[2]();
   if (ui.tab === 'body') afterBody();
   tick();
+  if (shown && shown !== ui.tab) Backgrounds.next();
   window.scrollTo(0, shown === ui.tab ? y : 0);
   shown = ui.tab;
 });
@@ -39,12 +43,14 @@ load();
 catchUp();
 if (app.S) save(); // proves storage works before anything is typed
 render();
+Backgrounds.load(1).then(() => { if (ui.tab === 'more') render(); });
 Drive.start({
   getState: () => app.S, save, today, photos: () => Photos.all(),
   onStatus: () => { $('bar').innerHTML = backupBar(); paintDrive(); },
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !app.S) return;
+  Backgrounds.next();
   const changed = catchUp();
   if ((changed || drawnOn !== today()) && !typing()) render();
   Drive.onVisible();
