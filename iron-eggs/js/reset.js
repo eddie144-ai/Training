@@ -9,7 +9,7 @@ import { maximums } from './training.js';
 
 // Your set-up rather than your log: the programme you've edited, your exercises and their names, and your targets.
 const KEEP = ['programs', 'customExercises', 'exAliases', 'exPhotos', 'gyms'];
-const LOG_SETTINGS = /^(last|need|talk|weekly)|^drive(LatestId|DailyId|DailyOn|Pending|AllowShrink)$/;
+const LOG_SETTINGS = /^(last|need|talk|weekly)|^drive(LatestId|DailyId|DailyOn|Pending|AllowShrink|Sum|Ahead|NewSet)$/;
 
 export function keptBests(s) {
   return Object.fromEntries(Object.entries(maximums(s)).map(([k, r]) => {

@@ -399,6 +399,77 @@ test('empty logs and a shrink of more than 30% are not uploaded', async () => {
   assertTokenStaysOut(box);
 });
 
+// ---- a second copy of the app
+const session = (n) => ({ id: `w${n}`, date: `2026-12-${String(n).padStart(2, '0')}`, at: `2026-12-${String(n).padStart(2, '0')}T18:00:00.000Z`, entries: [] });
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => session(a + i));
+// Files with checksums, as Drive keeps them.
+function realDrive(box, files) {
+  let n = 0;
+  const sum = (t) => `sum-${t.length}-${[...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
+  box.bag.fetchImpl = (call) => {
+    const id = /files\/([^?]+)/.exec(call.url)?.[1];
+    if (id && !files[id]) return new Response('{}', { status: 404 });
+    if (call.method === 'GET') return call.url.includes('alt=media') ? new Response(files[id]) : jsonResponse({ md5Checksum: sum(files[id]) });
+    const to = id || `new-${++n}`;
+    files[to] = JSON.stringify(backupFrom(call.body));
+    return jsonResponse({ id: to, md5Checksum: sum(files[to]) });
+  };
+}
+const saved = (files, id) => JSON.parse(files[id]).state.workouts.map((w) => w.id);
+const backupOf = (workouts) => JSON.stringify({ kind: 'gym-fuel-backup', at: 'x', state: { settings: {}, workouts, meals: [], weights: [], measurements: [], customExercises: [{ id: 'cx1', name: 'Mine' }] } });
+
+test('an older copy never replaces a fuller backup, and can take in what it lacks', async () => {
+  const files = { L: backupOf(range(1, 16)) };
+  const box = boot({ state: historyState({ driveLatestId: 'L', driveSum: 'stale', lastDriveCount: 11, lastDriveUpload: '2026-11-18T00:00:00.000Z' }, { workouts: range(1, 6) }) });
+  realDrive(box, files);
+  await box.start();
+  assert.equal(await box.Drive.uploadNow(), 'ahead');
+  assert.deepEqual(Object.keys(files), ['L'], 'nothing written');
+  assert.equal(saved(files, 'L').length, 16);
+  assert.deepEqual({ ...box.Drive.status().ahead }, { sessions: 10, other: 0 });
+  assert.equal(await box.Drive.combine(), 10);
+  assert.equal(box.state.workouts.map((w) => w.id).join(), range(1, 16).map((w) => w.id).join());
+  assert.equal(box.state.customExercises.length, 1);
+  assert.equal(box.Drive.status().ahead, null);
+  assert.equal(saved(files, 'L').length, 16);
+  assert.equal(JSON.parse(files.L).state.weights.length, 5, 'and this log is backed up again');
+  assertTokenStaysOut(box);
+});
+test('keeping both leaves the fuller backup alone and starts new files', async () => {
+  const files = { L: backupOf(range(1, 16)) };
+  const box = boot({ state: historyState({ driveLatestId: 'L' }, { workouts: range(1, 6) }) });
+  realDrive(box, files);
+  await box.start();
+  assert.equal(await box.Drive.uploadNow(), 'ahead');
+  assert.equal(await box.Drive.keepSeparate(), 'ok');
+  assert.equal(saved(files, 'L').length, 16);
+  assert.equal(saved(files, box.state.settings.driveLatestId).length, 6);
+  assert.equal(await box.Drive.uploadNow(), 'ok', 'and it carries on with its own');
+});
+test('deleting an entry in the copy that wrote the backup still uploads, and a failed check replaces nothing', async () => {
+  const files = {}, box = boot({ state: historyState({}, { workouts: range(1, 6) }) });
+  realDrive(box, files);
+  await box.start();
+  assert.equal(await box.Drive.uploadNow(), 'ok');
+  box.state.workouts.pop();
+  assert.equal(await box.Drive.uploadNow(), 'ok');
+  const id = box.state.settings.driveLatestId, was = files[id], real = box.bag.fetchImpl;
+  assert.equal(saved(files, id).length, 5);
+  box.state.workouts.pop();
+  box.bag.fetchImpl = (call) => (call.method === 'GET' ? new Response('busy', { status: 503 }) : real(call));
+  assert.equal(await box.Drive.uploadNow(), 'error');
+  assert.equal(files[id], was);
+  assert.equal(await box.Drive.combine(), -1, 'nor does adding');
+});
+test('a different Google account starts a new set and says so', async () => {
+  const files = {}, box = boot({ state: historyState({ driveLatestId: 'elsewhere' }) });
+  realDrive(box, files);
+  await box.start();
+  assert.equal(await box.Drive.uploadNow(), 'ok');
+  assert.equal(box.Drive.status().newSet, '2026-11-04');
+  assert.ok(files[box.state.settings.driveLatestId]);
+});
+
 test('a changed log uploads after the debounce, not before', async () => {
   const box = boot({ debounceMs: 45000 });
   await box.start();
@@ -468,7 +539,7 @@ test('429 backs off, then the wait doubles, then a later attempt succeeds', asyn
 
 test('the page, service worker and settings are wired for Drive', () => {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(sw, /const VERSION = 'gymfuel-v1\.27'/);
+  assert.match(sw, /const VERSION = 'gymfuel-v1\.28'/);
   assert.match(sw, /\.\/drive\.js/);
   assert.match(sw, /accounts\.google\.com/);
   assert.match(sw, /www\.googleapis\.com/);

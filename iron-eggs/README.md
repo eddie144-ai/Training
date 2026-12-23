@@ -38,7 +38,8 @@ programme called My workouts and can be done any day without changing the one in
 - **Blocks:** 28 days, each with its own targets and usual meals. Starting targets keep the calories and protein already set.
 - **Swaps:** today only unless "Change my programme too" is ticked. Sets already logged stay under the first exercise.
 - **Backup:** Drive uploads as soon as a session is completed. If it fails or is off, a warning stays on every screen
-  until the session is backed up. File names start `iron-and-eggs-2027`, so the current app's Drive backups are never touched.
+  until the session is backed up. A backup written by another copy of the app is never replaced by a log that lacks
+  some of its entries: the bar at the top offers to add them or keep both. File names start `iron-and-eggs-2027`, so the current app's Drive backups are never touched.
 
 ## Files
 | File | Job |

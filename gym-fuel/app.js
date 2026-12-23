@@ -793,6 +793,8 @@ function growthCards(d) {
       ${installPrompt ? '<button class="primary" data-act="install-go">Install</button>' : installSteps()}
       <button class="ghost" data-act="install-dismiss">Done, or not now</button></section>`);
   }
+  const drive = typeof Drive !== 'undefined' ? Drive.status() : {};
+  if (drive.ahead) out.push(`<section class="card"><h2>Google Drive</h2>${driveAhead(drive)}</section>`);
   if (backupDue()) {
     out.push(`<section class="card"><h2>Back up your log</h2><p class="small">Everything lives only on this phone${st.lastBackup ? `; the last backup was ${fmtDate(st.lastBackup)}` : ' and it has never been backed up'}. Send a copy to Drive, email or a chat so a new phone or a cleared browser can't wipe it.</p>
       <div class="grid2"><button class="primary" data-act="backup-share">Back up now</button><button data-act="backup-snooze">In a few days</button></div></section>`);
@@ -2658,6 +2660,14 @@ function fmtUpload(iso) {
   if (!iso || Number.isNaN(d.getTime())) return 'No upload yet.';
   return `Last upload ${fmtTime(iso)}, ${d.getDate()} ${MON[d.getMonth()]}.`;
 }
+// The Drive backup has entries this log lacks: usually the app was opened in another browser or on another phone.
+function driveAhead(d) {
+  if (!d.ahead) return '';
+  const { sessions: n, other: m } = d.ahead, what = [n && `${n} session${n === 1 ? '' : 's'}`, m && `${m} other entr${m === 1 ? 'y' : 'ies'}`].filter(Boolean).join(' and ');
+  return `<p class="warn-text small" role="alert"><b>Backup paused.</b> Your Drive backup has ${what} that this log doesn't, so it hasn't been replaced. You may have logged in another browser or on another phone.</p>
+    <button class="primary" data-act="drive-combine">Add them to this log</button>
+    <button data-act="drive-separate">Keep both, in separate backups</button>`;
+}
 function driveCard() {
   const d = (typeof Drive !== 'undefined' && Drive.status) ? Drive.status() : { available: false, enabled: false };
   const note = `<p class="muted small">Send one manual backup first, so you already have a copy. Android recommended. Your data goes only to your own Drive; the app can only see files it created.</p>`;
@@ -2673,6 +2683,7 @@ function driveCard() {
   if (!d.enabled) head = 'Off.';
   else if (d.busy) head = 'Uploading…';
   else if (d.needsReconnect || d.error === 'reconnect') head = 'Reconnect Drive to keep saving.';
+  else if (d.ahead) head = 'Paused.';
   else if (d.pending && d.error === 'offline') head = 'Pending — offline, will retry when you are back online.';
   else if (d.pending) head = 'Pending — will retry.';
   else if (d.error === 'auth') head = 'Drive didn\'t connect.';
@@ -2686,6 +2697,8 @@ function driveCard() {
     <h2>Google Drive</h2>
     <label class="field check-field"><span>Auto-save to Google Drive</span><input type="checkbox" id="drive-toggle" ${d.enabled ? 'checked' : ''}></label>
     <p class="small" id="drive-status">${line}</p>
+    ${driveAhead(d)}
+    ${d.newSet ? `<p class="warn-text small">Your earlier backup file wasn't found in this Google account, so a new set was started on ${fmtDate(d.newSet)}. If you have more than one Google account, the older backups are in the other one.</p><button data-act="drive-newset">OK</button>` : ''}
     ${d.shrink ? `<p class="warn-text small">This log has fewer records than the last Drive upload (more than 30% smaller), so it wasn't sent. Upload it only if you meant to delete that much.</p>
     <button data-act="drive-shrink">Upload this smaller log</button>` : ''}
     <div class="grid2"><button data-act="drive-now" ${d.enabled ? '' : 'disabled'}>Upload now</button><button data-act="drive-reconnect" ${d.enabled ? '' : 'disabled'}${d.needsReconnect ? ' class="primary"' : ''}>Reconnect Drive</button></div>
@@ -4065,6 +4078,9 @@ document.addEventListener('click', (e) => {
     case 'backup-share': sendBackup(true); return;
     case 'drive-now': if (typeof Drive !== 'undefined') Drive.uploadNow(); return;
     case 'drive-reconnect': if (typeof Drive !== 'undefined') Drive.reconnect(); return;
+    case 'drive-combine': Drive.combine().then((n) => { render(); toast(n < 0 ? 'Couldn\'t reach Drive. Nothing was changed.' : `Added ${n} session${n === 1 ? '' : 's'}`); }); return;
+    case 'drive-separate': Drive.keepSeparate().then(() => render()); return;
+    case 'drive-newset': delete S.settings.driveNewSet; break;
     case 'drive-shrink': if (typeof Drive !== 'undefined') Drive.confirmShrink(); return;
     case 'backup-snooze': S.settings.backupSnooze = addDays(today(), 3); break;
     case 'share-week': openShareWeek(); return;
@@ -4659,9 +4675,12 @@ document.addEventListener('keydown', (e) => {
 });
 // Coming back to the app on a new day shows the new day.
 const idle = () => !document.querySelector('.sheet-wrap') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+let aheadDrawn = false;
 function driveStatusPaint() {
+  const ahead = !!Drive.status().ahead, news = ahead !== aheadDrawn;
+  aheadDrawn = ahead;
   const onToggle = document.activeElement?.id === 'drive-toggle';
-  if (ui.tab === 'body' && ui.sub.body === 'settings' && (idle() || onToggle)) render();
+  if (((ui.tab === 'body' && ui.sub.body === 'settings') || (ui.tab === 'today' && news)) && (idle() || onToggle)) render();
 }
 document.addEventListener('change', (e) => {
   if (e.target?.id !== 'diary-file') return;
@@ -4689,6 +4708,9 @@ window.addEventListener('storage', (e) => {
 });
 
 try { if (gatherLifts()) save(); } catch { /* another app's data unreadable: skip */ }
+try {
+  navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear the log when space runs low
+} catch { /* not supported */ }
 try {
   if (typeof Drive !== 'undefined') Drive.start({ getState: () => S, save, today, onStatus: driveStatusPaint });
 } catch { /* auto-backup must not stop the app */ }

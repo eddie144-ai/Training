@@ -236,7 +236,14 @@ The app then keeps `iron-and-eggs-latest.json` in your Drive up to date, plus on
 for each day, about 45 seconds after a workout, weigh-in, meal or measurement changes, and again when you open
 the app if the last upload was more than 6 hours ago. Nothing is sent while you're offline (it retries), while
 the log is empty, or when the log has shrunk by more than about 30% since the last upload. Settings asks you
-to confirm that. The sign-in token stays in memory for about an hour and is never written into the app's storage
+to confirm that.
+
+Before replacing the latest file, the app checks whether another copy of itself (a second browser, phone or a
+restored backup) wrote it last. If that file has sessions, meals, weigh-ins or measurements this log lacks, nothing
+is replaced: Today and Settings offer **Add them to this log** or **Keep both, in separate backups**. If the file isn't
+in the Google account you signed in with, a new set is started and Settings says so.
+
+The sign-in token stays in memory for about an hour and is never written into the app's storage
 or into a backup. Android is the reliable place for the Google sign-in popup.
 
 The client id is already set in `drive.js`. The toggle still defaults off, so nothing is uploaded and Google's
