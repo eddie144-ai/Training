@@ -95,18 +95,27 @@ test('chains: a forgotten tick does not break an abstinence chain, a slip does, 
   C.mark(s, 'weed', '2027-01-06', 'n'); C.mark(s, 'weed', '2027-01-06', null);
   assert.equal(C.chainStatus(c, s, '2027-01-10').days, 10);
 });
-test('chains: gym counts weeks of 5 sessions, rest days do not break it, a missed week does', () => {
-  const c = { id: 'gym', since: '2027-01-01', type: 'gym', target: 5 };
+test('chains: gym counts weeks of 4 sessions, rest days do not break it, a missed week does', () => {
+  const c = { id: 'gym', since: '2027-01-01', type: 'gym', target: C.GYM_TARGET };
   const on = (...ds) => ds.map((d, i) => w(`g${d}${i}`, d));
   const first = on('2027-01-01', '2027-01-03');
   assert.equal(C.weekTarget(c, '2026-12-28'), 2, 'Friday to Sunday is scaled down');
-  assert.equal(C.weekTarget(c, '2027-01-04'), 5);
-  const full = [...first, ...on('2027-01-04', '2027-01-05', '2027-01-07', '2027-01-08', '2027-01-09')];
+  assert.equal(C.weekTarget(c, '2027-01-04'), 4);
+  const full = [...first, ...on('2027-01-04', '2027-01-05', '2027-01-07', '2027-01-09')];
   assert.deepEqual([C.gymStatus(c, full, '2027-01-10').weeks, C.gymStatus(c, full, '2027-01-13').weeks], [2, 2]);
   assert.equal(C.gymStatus(c, full, '2027-01-18').weeks, 0, 'the week of the 11th was missed');
   assert.equal(C.gymStatus(c, full, '2027-01-18').best, 2);
   assert.equal(C.gymStatus(c, on('2026-12-31', '2026-12-30'), '2027-01-01').done, 0, 'sessions before the start do not count');
   assert.equal(C.gymStatus(c, [{ date: '2027-01-01', entries: [] }], '2027-01-01').done, 0, 'an empty session does not count');
+});
+test('chains: a stored gym target of 5 becomes 4 once, and a 5 chosen later stays', () => {
+  const s = importLegacy(OLD(), NOW, Meals), target = (x) => x.chains.find((c) => c.id === 'gym').target;
+  assert.equal(target(s), 4);
+  const stored = (n, extra = {}) => ({ settings: extra, chains: [{ id: 'gym', name: 'Gym', since: '2027-01-01', type: 'gym', target: n }] });
+  const moved = normalise(stored(5));
+  assert.deepEqual([target(moved), target(normalise(stored(3)))], [4, 3]);
+  moved.chains[0].target = 5;
+  assert.equal(target(normalise(moved)), 5);
 });
 test('chains: clean eating counts yes, breaks on no, ignores unanswered days', () => {
   const c = { id: 'clean', since: '2027-01-01', type: 'clean' };
@@ -220,6 +229,45 @@ test('maximums: heaviest set and best estimate, without warm-ups, following a re
   assert.equal(T.recordText(s, 'Back Squat', [{ kg: 100, reps: 6 }]), 'New personal best: more reps at that weight');
   assert.equal(T.recordText(s, 'Back Squat', [{ kg: 105, reps: 1, wu: true }]), '');
   assert.equal(T.recordText(s, 'Never Done', [{ kg: 50, reps: 5 }]), '');
+});
+
+// ---- straight talk
+const { straightTalk } = await import('../js/talk.js');
+// A log with nothing wrong on Wed 27 January 2027: 4 sessions a week, daily weigh-ins and food.
+const TALK_DAY = '2027-01-27';
+const steady = () => {
+  const s = gym(), at = (n) => addDays(TALK_DAY, -n), pool = T.dayPool(s, s.programs.my4week, TALK_DAY);
+  s.settings = { ...s.settings, target: 75, proteinGoal: 170 }; s.blocks = [];
+  s.chains = [{ id: 'gym', type: 'gym', since: '2027-01-01', target: 4 }];
+  s.workouts = Array.from({ length: 28 }, (_, i) => i).filter((i) => [0, 2, 4, 5].includes(i % 7)).map((i, j) => ({ ...w(`t${i}`, at(i)), dayId: pool[j % 4].id }));
+  s.weights = Array.from({ length: 30 }, (_, i) => ({ date: at(i), kg: 90 + i * 0.07 }));
+  s.meals = Array.from({ length: 10 }, (_, i) => ({ id: `f${i}`, date: at(i), kcal: 1900, p: 170, servings: 1 }));
+  return s;
+};
+test('straight talk: a good week is said to be good', () => {
+  const t = straightTalk(steady(), TALK_DAY);
+  assert.ok(t.good, t.say); assert.match(t.say, /^Good week: 4 sessions/);
+});
+test('straight talk: each problem gets its own numbers and one fix, the most important first', () => {
+  const say = (change) => { const s = steady(); change(s); const t = straightTalk(s, TALK_DAY); assert.ok(!t.good, t.say); return t; };
+  const back = steady().workouts[3].dayId, pool = T.dayPool(steady(), steady().programs.my4week, TALK_DAY);
+  const skipped = (s) => { s.workouts = s.workouts.filter((x) => x.dayId !== back); };
+  let t = say((s) => { skipped(s); s.meals = []; s.weights = []; });
+  assert.match(t.say, /^You keep skipping Back, Biceps & Abs: 0 sessions in 4 weeks, against 4 for/); assert.equal(t.dayId, back);
+  t = say((s) => { skipped(s); s.workouts = s.workouts.filter((x) => x.date < '2027-01-18'); });
+  assert.match(t.say, /^\d+ days since your last session/); assert.equal(t.dayId, back); assert.match(t.fix, /ill or hurt/);
+  assert.match(say((s) => { s.weights.forEach((x, i) => { x.kg = 90 + i * 0.2; }); }).say, /^You're losing 1.4 kg a week/);
+  assert.match(say((s) => { s.chains[0].target = 6; }).say, /^You did 4 of 6 sessions last week/);
+  assert.match(say((s) => { s.weights = s.weights.slice(9); }).say, /^No weigh-in for 9 days.*75 kg/);
+  assert.match(say((s) => { s.meals = s.meals.slice(0, 3); }).say, /food on 2 of the last 7 days/);
+  assert.match(say((s) => { s.meals.forEach((m) => { m.p = 110; }); }).fix, /about 60 g a day/);
+  assert.match(say((s) => { s.weights.forEach((x) => { x.kg = 90; }); }).say, /hasn't dropped in 3 weeks/);
+  assert.ok(pool.some((d) => d.id === back), 'it opens a day from this half of the 4 weeks');
+});
+test('straight talk: quiet with no history, and no gym target before it starts', () => {
+  assert.equal(straightTalk({ ...gym(), workouts: [], meals: [], weights: [] }, TALK_DAY), null);
+  const s = steady(); s.chains[0] = { ...s.chains[0], since: '2027-02-01', target: 9 };
+  assert.ok(straightTalk(s, TALK_DAY).good);
 });
 
 test('a session is a record only when it beats an earlier estimated max', () => {

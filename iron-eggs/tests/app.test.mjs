@@ -144,6 +144,31 @@ test('a normal day is a few taps: weight, chains, two meals, scores and clean ea
   eq(errors, []); await ctx.close();
 });
 
+test('straight talk names one problem, opens the skipped workout, and stays away until Monday', async () => {
+  const { ctx, page, errors } = await moved();
+  const talk = page.locator('.talk');
+  assert(await talk.getByText('You logged food on 1 of the last 7 days.').isVisible(), 'the biggest problem shows');
+  assert(await page.getByText('of 2 sessions this week').isVisible(), 'the part week needs 2');
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('ironeggs.v2')), w = s.workouts[0];
+    s.workouts = [0, 1, 2, 0, 1, 2].map((d, i) => ({ ...w, id: `x${i}`, dayId: `my4week-d${d}`, date: `2026-12-${20 + i * 2}`, at: `2026-12-${20 + i * 2}T18:00:00.000Z` }));
+    s.settings.followOld = false; s.chains.find((c) => c.id === 'gym').target = 5; delete s.settings.gymFour;
+    localStorage.setItem('ironeggs.v2', JSON.stringify(s));
+  });
+  await page.reload();
+  assert(await talk.getByText('You keep skipping Back, Biceps & Abs').isVisible(), 'the skipped day shows');
+  eq((await state(page)).chains.find((c) => c.id === 'gym').target, 4, 'a saved target of 5 moves to 4');
+  await shot(page, 'talk');
+  await btn(page, 'Open that workout').click();
+  assert((await page.locator('[data-ch="day"] option:checked').innerText()).startsWith('Day 4'), 'Day 4 opens');
+  await tab(page, 'Today'); await btn(page, 'Got it').click();
+  eq(await talk.count(), 0);
+  await page.reload(); eq(await talk.count(), 0, 'still away after a reload');
+  await ctx.clock.setFixedTime(new Date('2027-01-04T09:00:00Z')); await page.reload();
+  eq(await talk.count(), 1, 'back on Monday');
+  eq(errors, []); await ctx.close();
+});
+
 test('plates adjust by meat and eggs, undo works, and yesterday repeats', async () => {
   const { ctx, page } = await moved();
   await btn(page, /Change amounts: 250 g steak/).click();

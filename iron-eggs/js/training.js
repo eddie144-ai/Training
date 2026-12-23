@@ -29,14 +29,18 @@ export function activeProgram(s) {
   return p || of(fam)[0] || all[0];
 }
 const sessionsOf = (s, pid) => s.workouts.filter((w) => w.programId === pid).sort((a, b) => a.at.localeCompare(b.at));
-export function nextDay(s, prog, date = today()) {
-  if (!prog?.days.length) return null;
-  let pool = prog.days;
+// The days on offer this week: a 4-week programme has different ones in each half.
+export function dayPool(s, prog, date = today()) {
   if (prog.family === 'cycle' || prog.days.some((d) => d.weeks?.length)) {
     const n = Math.floor(daysBetween(s.settings.cycleStart || date, date) / 7);
     const inWeek = prog.days.filter((d) => d.weeks?.includes(((n % 4) + 4) % 4 + 1));
-    if (inWeek.length) pool = inWeek;
+    if (inWeek.length) return inWeek;
   }
+  return prog.days;
+}
+export function nextDay(s, prog, date = today()) {
+  if (!prog?.days.length) return null;
+  const pool = dayPool(s, prog, date);
   const last = sessionsOf(s, prog.id).pop();
   if (!last) return pool[0];
   const i = pool.findIndex((d) => d.id === last.dayId);

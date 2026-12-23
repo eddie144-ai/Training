@@ -79,6 +79,9 @@ details[open] > summary::before { content: "−"; }
 .bar button { background: var(--bg); }
 
 /* Today */
+.talk { border-left: 4px solid var(--yolk); }
+.talk.good { border-left-color: var(--good); }
+.say { font-size: 18px; font-weight: 700; line-height: 1.3; }
 .weightrow { display: flex; align-items: center; gap: 16px; }
 .kgbox { display: flex; align-items: baseline; gap: 6px; }
 .kgbox input { width: 132px; font: 800 38px/1 var(--head); min-height: 64px; text-align: center; padding: 4px; }
