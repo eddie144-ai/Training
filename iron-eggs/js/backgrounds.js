@@ -1,5 +1,5 @@
-// Your own photos behind the app, a different one each time you open it or change tab. They stay on this phone, in
-// their own database: never in the site, a backup or Drive, so the public code holds no pictures.
+// Photos behind the app, one for each screen. Ones you add stay on this phone, in their own database: never in the site,
+// a backup or Drive.
 const DB = 'ironeggs-backgrounds', TURN = 'ironeggs.background', LONG_SIDE = 1400;
 const open = () => new Promise((ok, no) => {
   const r = indexedDB.open(DB, 1);
@@ -25,29 +25,38 @@ export async function shrink(file, side = LONG_SIDE) {
   return blob;
 }
 
-let pics = []; // [{ id, url }], oldest first
-const turn = () => { try { return Number(localStorage.getItem(TURN)) || 0; } catch { return 0; } };
-function show(n) {
-  const el = document.getElementById('backdrop'), pic = pics.length ? pics[n % pics.length] : null;
+// The app's own photos: the original Iron & Eggs one, then photos/1.jpg onwards. sw.js keeps them for offline use.
+const HIDDEN = 'ironeggs.background.hidden';
+const BUILT_IN = ['../../gym-fuel/bg.jpg', ...Array.from({ length: 11 }, (_, i) => `../photos/${i + 1}.jpg`)].map((p, i) => ({ id: `app-${i}`, builtIn: true, url: new URL(p, import.meta.url).href }));
+const SCREENS = ['today', 'train', 'food', 'body', 'more', 'history', 'videos'];
+const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* it starts from the first next time */ } };
+const hidden = () => (read(HIDDEN) || '').split(',').filter(Boolean);
+const builtIn = () => { const off = hidden(); return BUILT_IN.filter((p) => !off.includes(p.id)); };
+let pics = builtIn(), screen = 0; // [{ id, url }], the app's own first, then yours, oldest first
+// Each screen has its own photo, and they all move on by one each time the app is opened.
+function show() {
+  const el = document.getElementById('backdrop'), pic = pics.length ? pics[((Number(read(TURN)) || 0) + screen) % pics.length] : null;
   document.documentElement.toggleAttribute('data-photo', !!pic);
   if (!pic) { el.replaceChildren(); return; }
-  try { localStorage.setItem(TURN, String(n % pics.length)); } catch { /* it starts from the first next time */ }
   if (el.lastElementChild?.src === pic.url) return;
   const img = new Image();
-  img.alt = ''; img.src = pic.url;
+  img.alt = ''; img.onerror = () => img.remove(); img.src = pic.url;
   el.append(img);
   while (el.children.length > 2) el.firstElementChild.remove(); // the last one stays under the new one while it fades in
 }
 export const Backgrounds = {
   list: () => pics,
-  next: () => show(turn() + 1),
-  async load(step = 0) {
+  someHidden: () => hidden().length > 0,
+  on(name) { screen = Math.max(0, SCREENS.indexOf(name)); show(); },
+  next() { write(TURN, String(((Number(read(TURN)) || 0) + 1) % (pics.length || 1))); show(); },
+  async load() {
     let recs = [];
-    try { recs = await run('readonly', (s) => s.getAll()); } catch { /* no photos, plain background */ }
-    for (const p of pics) if (!recs.some((r) => r.id === p.id)) URL.revokeObjectURL(p.url);
+    try { recs = await run('readonly', (s) => s.getAll()); } catch { /* only the app's own */ }
+    for (const p of pics) if (!p.builtIn && !recs.some((r) => r.id === p.id)) URL.revokeObjectURL(p.url);
     const had = new Map(pics.map((p) => [p.id, p]));
-    pics = recs.sort((a, b) => a.id.localeCompare(b.id)).map((r) => had.get(r.id) || { id: r.id, url: URL.createObjectURL(r.blob) });
-    show(turn() + step);
+    pics = [...builtIn(), ...recs.sort((a, b) => a.id.localeCompare(b.id)).map((r) => had.get(r.id) || { id: r.id, url: URL.createObjectURL(r.blob) })];
+    show();
   },
   // Returns how many were added. One that can't be read or stored is skipped.
   async add(files) {
@@ -58,5 +67,6 @@ export const Backgrounds = {
     await this.load();
     return n;
   },
-  async remove(id) { await run('readwrite', (s) => s.delete(id)); await this.load(); },
+  async remove(id) { if (BUILT_IN.some((p) => p.id === id)) write(HIDDEN, [...hidden(), id].join()); else await run('readwrite', (s) => s.delete(id)); await this.load(); },
+  async showAll() { write(HIDDEN, null); await this.load(); },
 };

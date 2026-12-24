@@ -41,8 +41,9 @@ in this repo. A video whose description doesn't name the exercise says so until 
 - **Gym:** weeks (Monday to Sunday) with 4 completed sessions. The first week starts on a Friday, so it needs 2.
 - **Straight talk:** at most one card a week on Today, from fixed rules on the log (no AI): the biggest problem and one
   fix, or that the week was good. The rules are in `js/talk.js`, in order. None may advise eating less or training hurt.
-- **Background photos:** added on the phone in More, kept in the browser database `ironeggs-backgrounds`. They're never in
-  the repo, a backup or Drive.
+- **Background photos:** every screen has its own, and they move on by one each time the app opens. The app's are
+  `gym-fuel/bg.jpg` and `photos/`; any can be hidden in More. Ones added on the phone join them, kept in the browser
+  database `ironeggs-backgrounds`, never in the repo, a backup or Drive.
 - **Clean eating:** yes counts, no breaks, unanswered does neither.
 - **Blocks:** 28 days, each with its own targets and usual meals. Starting targets keep the calories and protein already set.
 - **Swaps:** today only unless "Change my programme too" is ticked. Sets already logged stay under the first exercise.
