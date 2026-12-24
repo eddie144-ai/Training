@@ -28,7 +28,7 @@ setPainter(() => {
   $('view').innerHTML = (TABS.find(([k]) => k === ui.tab) || TABS[0])[2]();
   if (ui.tab === 'body') afterBody();
   tick();
-  if (shown && shown !== ui.tab) Backgrounds.next();
+  Backgrounds.on(ui.tab === 'train' && ui.train !== 'log' ? ui.train : ui.tab);
   window.scrollTo(0, shown === ui.tab ? y : 0);
   shown = ui.tab;
 });
@@ -46,7 +46,8 @@ catchUp();
 if (app.S) save(); // proves storage works before anything is typed
 render();
 takeShared();
-Backgrounds.load(1).then(() => { if (ui.tab === 'more') render(); });
+Backgrounds.next();
+Backgrounds.load().then(() => { if (ui.tab === 'more') render(); });
 Drive.start({
   getState: () => app.S, save, today, photos: () => Photos.all(),
   onStatus: () => { $('bar').innerHTML = backupBar(); paintDrive(); },

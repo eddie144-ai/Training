@@ -339,6 +339,35 @@ test('your own workout is logged like any other and leaves the programme and its
   assert.ok(!s.programs[W.MINE]); assert.equal(T.activeProgram(s).id, 'my4week');
 });
 
+// ---- weekly balance
+const Bal = await import('../js/balance.js');
+const week = (list, date = '2026-12-09') => ({ ...gym(), workouts: [{ id: 'b', date, at: `${date}T18:00:00.000Z`, entries: list.map(([name, n, wu = 0]) => ({ name, sets: [...Array(wu).fill({ kg: 20, reps: 10, wu: true }), ...Array(n).fill({ kg: 50, reps: 8 }), { kg: null, reps: null }] })) }] });
+test('balance: exercises land in the right group, and an unknown one is not guessed', () => {
+  const g = (n) => Bal.groupFor(gym(), n), want = {
+    Chest: ['Reverse Grip Bench Press', 'Pec dec', 'Incline Dumbbell Flyes - With A Twist', '2x Dumbbell Pullover into Chest Press', 'Dips - Chest Version', 'Iso-lateral chest press'],
+    Back: ['Barbell Deadlift', 'Seated row', 'Shrugs', 'Lat pulldown', 'Pull-ups', 'Iso-lateral row'], Shoulders: ['Barbell Upright Row', 'Arnold Press', 'Cable Face Pull', 'Seated Dumbbell Laterals', 'Reverse flyes'],
+    Legs: ['Leg press', 'Lying Leg Curl', 'Hip adduction', 'Kettlebell Swing', 'Romanian Deadlift', 'Standing Calf Raise'], Arms: ['Close Grip Bench Press', 'Lat Machine Tricep Pulldown', 'Zottman Curl', 'Skull Crusher'], Core: ['Bench leg raises', 'Barbell plate side twists', 'Plank'], '': ['Atlas Stones', 'Mystery move'],
+  };
+  for (const [k, names] of Object.entries(want)) for (const n of names) assert.equal(g(n), k, n);
+  const s = gym(); s.muscleGroups = { [Library.exKey('Mystery move')]: 'Back' }; assert.equal(Bal.groupFor(s, 'mystery Move'), 'Back');
+});
+test('balance: counts hard sets in the week only', () => {
+  const s = week([['Seated row', 4, 2], ['Mystery move', 3]]); s.workouts.push({ ...s.workouts[0], id: 'z', date: '2026-12-14' });
+  const b = Bal.weekBalance(s, '2026-12-13');
+  assert.deepEqual([b.from, b.to, b.sessions, b.sets.Back, b.total, b.unknown.length], ['2026-12-07', '2026-12-13', 1, 4, 4, 1]);
+  assert.deepEqual(Bal.countedIn(s, '2026-12-09').map((x) => [x.name, x.group, x.sets]), [['Mystery move', '', 3], ['Seated row', 'Back', 4]]);
+});
+test('balance: warns about too many arms or too little of a big muscle, and not too soon', () => {
+  const say = (list, d) => Bal.balanceNow(week(list), d);
+  assert.equal(say([['Curl', 12], ['Leg press', 10], ['Bench press', 3]], '2026-12-09'), 'Arm-heavy: 48% of your sets this week were arms. There were none for back.');
+  assert.equal(say([['Curl', 19]], '2026-12-13'), '', 'too few sets to judge');
+  const thin = [['Bench press', 12], ['Leg press', 15], ['Curl', 12], ['Shrugs', 3]];
+  assert.equal(say(thin, '2026-12-09'), '', 'back day may still be coming');
+  assert.equal(say(thin, '2026-12-13'), 'Only 3 sets for back this week.');
+  assert.equal(say(thin, '2026-12-15'), 'Only 3 sets for back last week.');
+  assert.equal(say([['Bench press', 12], ['Leg press', 15], ['Seated row', 12], ['Curl', 12]], '2026-12-13'), '');
+});
+
 // ---- saved videos
 const V = await import('../js/videos.js');
 const { addMissing } = await import('../js/importer.js');
