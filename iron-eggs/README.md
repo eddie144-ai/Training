@@ -36,6 +36,11 @@ legs have none, or under 6 of 40 or more. Today shows the same line.
 ingredients in grams, so its calories, protein, carbs and fat are added up, never typed in. Methods are written for the app.
 To add one, give its `parts`; a food that isn't in the table yet goes in `FOODS`.
 
+**A day of eating:** **Food → Plan** picks a recipe and portion for each meal, today or tomorrow (`js/day.js`), to land on the
+calories and protein you've set, around anything already logged. Meals from the last three days are less likely, and liver
+comes up once a week at most. **Ate it** logs a meal with its `planId`; deleting that meal puts it back on the plan. Plans
+are kept in `dayPlans`.
+
 **What to lift next:** each exercise on the log gets a weight from its last sessions (`js/next.js`). Every set at the
 heaviest weight reaching the top of the rep range moves it up 2.5 kg (1 kg under 20 kg). Missing the bottom twice running,
 or by a third, brings it down. When the programme moves to a new rep range, the weight is converted to match. With no sessions it starts a little under the best lift. Reps with no range, special
