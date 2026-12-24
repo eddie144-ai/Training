@@ -1,9 +1,10 @@
 // Food: one-tap meals, repeats, saved meals, photo and barcode, the daily scores and the eating blocks.
-/* global Meals, Photos, FoodAI, Scan, STAPLES, RECIPES */
+/* global Meals, Photos, FoodAI, Scan, STAPLES */
 import { app, save } from './store.js';
 import { $, S, ask, card, closeSheet, field, meter, on, onChange, onInput, onSubmit, render, sheet, toast, ui } from './ui.js';
 import { addDays, esc, fmt, fmtDate, nowOn, num, plural, round1, shortDate, today, uid } from './util.js';
 import { MEATS, STYLES, blockDay, blockOn, dayTotals, isCarbDay, mealKcal, nextBlock, nextStart, plate, plateName, queueBlock, repeatDay, sortBlocks } from './blocks.js';
+import { recipes } from './recipes.js';
 
 const day = () => (ui.tab === 'food' && ui.date) || today();
 const slot = () => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 21 ? 'Dinner' : 'Snack'; };
@@ -48,7 +49,7 @@ export function scores(d) {
   return `<div class="scores">${['energy', 'digestion'].map((k) => `<div><span>${k === 'energy' ? 'Energy' : 'Digestion'}</span><div class="dots" role="group" aria-label="${k} score">${[1, 2, 3, 4, 5].map((n) => `<button data-act="score" data-k="${k}" data-v="${n}" data-d="${d}" aria-pressed="${v[k] === n}" aria-label="${k} ${n} of 5, ${WORDS[k][n - 1]}">${n}</button>`).join('')}</div></div>`).join('')}</div>`;
 }
 
-export function viewFood() {
+export function viewFoodLog() {
   const d = day(), b = blockOn(S().blocks, d), t = dayTotals(S().meals, d);
   return `<div class="datenav"><button class="icon" data-act="food-day" data-v="-1" aria-label="Day before">‹</button><h2>${d === today() ? 'Today' : fmtDate(d)}</h2><button class="icon" data-act="food-day" data-v="1" aria-label="Next day" ${d >= today() ? 'disabled' : ''}>›</button></div>
   ${card('Eaten', `${foodSummary(d)}${mealList(d) || '<p class="muted">Nothing logged yet.</p>'}`, plural(t.n, 'meal'))}
@@ -140,7 +141,7 @@ function savedFoods() {
   add(s.mealPresets, 'Quick meals'); add(s.myFoods, 'My foods');
   add(s.myRecipes.map((r) => ({ id: r.id, name: r.name, ...Meals.perServing(r) })), 'My recipes');
   add(s.labels, 'Saved labels', true); add(s.scanned, 'Scanned', true);
-  add([...Meals.GIRONDA, ...Meals.DOLCE, ...Meals.DOLCE_RECIPES.map((r) => ({ id: r.id, name: r.name, ...Meals.perServing(r) })), ...STAPLES, ...RECIPES], 'Recipes');
+  add([...recipes().map(({ id, name, kcal, p, c, f }) => ({ id, name, kcal, p, c, f })), ...Meals.DOLCE, ...STAPLES.filter((x) => !x.id.startsWith('gironda'))], 'Recipes');
   return out;
 }
 let foods = [];

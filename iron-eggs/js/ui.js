@@ -2,7 +2,7 @@
 import { app } from './store.js';
 import { esc } from './util.js';
 
-export const ui = { tab: 'today', date: null, dayId: null, train: 'log', edit: false, lift: '' };
+export const ui = { tab: 'today', date: null, dayId: null, train: 'log', food: 'log', edit: false, lift: '' };
 export const $ = (id) => document.getElementById(id);
 
 // data-act="name" on a button calls the function registered under that name.

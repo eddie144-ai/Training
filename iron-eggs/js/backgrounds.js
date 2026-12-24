@@ -28,7 +28,7 @@ export async function shrink(file, side = LONG_SIDE) {
 // The app's own photos: the original Iron & Eggs one, then photos/1.jpg onwards. sw.js keeps them for offline use.
 const HIDDEN = 'ironeggs.background.hidden';
 const BUILT_IN = ['../../gym-fuel/bg.jpg', ...Array.from({ length: 11 }, (_, i) => `../photos/${i + 1}.jpg`)].map((p, i) => ({ id: `app-${i}`, builtIn: true, url: new URL(p, import.meta.url).href }));
-const SCREENS = ['today', 'train', 'food', 'body', 'more', 'history', 'videos'];
+const SCREENS = ['today', 'train', 'food', 'body', 'more', 'history', 'videos', 'recipes'];
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* it starts from the first next time */ } };
 const hidden = () => (read(HIDDEN) || '').split(',').filter(Boolean);

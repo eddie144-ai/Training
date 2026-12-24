@@ -187,9 +187,9 @@ const PROGRAM_TEMPLATES = [
     ],
   },
   {
-    id: 'hitway_ideal', family: 'hit', tier: 'advanced', name: 'Ideal (Principled) Workout', restDays: [4, 7],
+    id: 'hitway_ideal', family: 'hit', tier: 'advanced', name: 'Ideal (Principled) Workout', version: 2, restDays: [4, 7],
     source: 'Mike Mentzer, High-Intensity Training the Mike Mentzer Way, ch. 13',
-    about: 'Isolation straight into compound, no rest. Take your time learning the weights at first (up to 30 minutes); work towards 10–12 minutes. Rest 4–7 days after each workout. Workout One is from the chapter you sent; add the others with Edit.',
+    about: 'Isolation straight into compound, no rest. Take your time learning the weights at first (up to 30 minutes); work towards 10–12 minutes. Rest 4–7 days after each workout. Four workouts, then start again at the first.',
     days: [
       { name: 'Workout One · Chest & Back', exercises: [
         ex('Dumbbell Flyes', 1, '6–10', 'Lower to just below the torso, no further', true),
@@ -197,6 +197,15 @@ const PROGRAM_TEMPLATES = [
         ex('Straight-Arm Lat Machine Pulldowns', 1, '6–10', 'Arms straight; pause at the thighs', true),
         ex('Palms-Up Pulldowns', 1, '6–10', 'Add weight, underhand grip, pull to the chest and pause'),
         ex('Deadlifts', 1, '6–10', 'Back flat, head up, no jerking; reset each rep')] },
+      { name: 'Workout Two · Legs & Abs', exercises: [
+        ex('Leg Extensions', 1, '12–20', 'Pre-exhaust', true), ex('Leg Presses', 1, '12–20', 'Straight from leg extensions'),
+        ex('Standing Calf Raises', 1, '12–20'), ex('Sit-Ups', 1, '12–20')] },
+      { name: 'Workout Three · Shoulders & Arms', exercises: [
+        ex('Dumbbell Lateral Raises', 1, '6–10'), ex('Bent-Over Dumbbell Laterals', 1, '6–10'), ex('Palms-Up Pulldowns', 1, '6–10', 'For the biceps'),
+        ex('Triceps Pressdowns', 1, '6–10', 'Pre-exhaust', true), ex('Dips', 1, '3–5', 'Straight from pressdowns')] },
+      { name: 'Workout Four · Legs & Abs', exercises: [
+        ex('Leg Extensions', 1, '12–20', 'Pre-exhaust', true), ex('Leg Presses', 1, '12–20', 'Straight from leg extensions'),
+        ex('Standing Calf Raises', 1, '12–20'), ex('Sit-Ups', 1, '12–20')] },
     ],
   },
   {

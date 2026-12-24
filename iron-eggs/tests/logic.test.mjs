@@ -7,7 +7,7 @@ import vm from 'node:vm';
 
 // The shared gym-fuel scripts are plain scripts: run them and lift their names onto the global object.
 const shared = (f) => fs.readFileSync(new URL(`../../gym-fuel/${f}`, import.meta.url), 'utf8');
-for (const [f, names] of [['data.js', 'PROGRAM_TEMPLATES, TECHNIQUES, STAPLES'], ['session.js', 'Session'], ['cut.js', 'Cut'], ['library.js', 'Library'], ['meals.js', 'Meals']]) {
+for (const [f, names] of [['data.js', 'PROGRAM_TEMPLATES, TECHNIQUES, STAPLES, RECIPES, PREP'], ['session.js', 'Session'], ['cut.js', 'Cut'], ['library.js', 'Library'], ['meals.js', 'Meals']]) {
   vm.runInThisContext(`(() => { ${shared(f)}\nObject.assign(globalThis, { ${names} }); })()`);
 }
 const { importLegacy, checkImport, followOld, normalise } = await import('../js/importer.js');
@@ -337,6 +337,33 @@ test('your own workout is logged like any other and leaves the programme and its
   assert.equal(T.nextDay(s, T.activeProgram(s)).id, next);
   s.settings.family = 'custom'; s.settings.active.custom = W.MINE; W.removeWorkout(s, d.id);
   assert.ok(!s.programs[W.MINE]); assert.equal(T.activeProgram(s).id, 'my4week');
+});
+
+// ---- recipes
+const Rec = await import('../js/recipes.js');
+test('recipes: every one adds up from its ingredients, with a method and a course', () => {
+  const list = Rec.recipes(); assert.equal(new Set(list.map((r) => r.id)).size, list.length);
+  for (const r of list) {
+    const sum = r.lines.reduce((a, l) => a + l.kcal, 0) / r.serves, macros = r.p * 4 + r.c * 4 + r.f * 9;
+    assert.ok(Math.abs(sum - r.kcal) <= 1 && r.kcal > 0, r.id); assert.ok(macros / r.kcal > 0.93 && macros / r.kcal < 1.25, `${r.id} ${macros / r.kcal}`);
+    assert.ok(r.steps.length && r.steps.every(Boolean) && Rec.COURSES[r.style].includes(r.meal), r.id);
+    const s = Rec.split(r); assert.equal(s.p + s.c + s.f, 100);
+  }
+  for (const r of RECIPES) { const mine = list.find((x) => x.id === r.id); assert.ok(mine, r.id); assert.ok(Math.abs(mine.kcal / r.kcal - 1) < 0.25, r.id); }
+  const usual = list.find((r) => r.id === 'gironda1'); assert.deepEqual([usual.kcal, usual.p], [933, 77]);
+});
+test('recipes: style, course, search, protein and room left', () => {
+  const list = Rec.recipes(), find = (o) => Rec.findRecipes(list, o);
+  assert.ok(find({ style: 'gironda', course: 'Main' }).every((r) => r.c < 20));
+  assert.ok(find({ q: 'salmon broccoli' }).length > 0 && find({ q: 'zzz' }).length === 0);
+  assert.ok(find({ protein: true }).every((r) => r.p >= 20)); assert.ok(find({ under: 300 }).every((r) => r.kcal <= 300));
+  assert.match(Rec.guides(2000)[2].text, /300 g carbs, 125 g protein and 33 g fat/);
+});
+test('a programme that has gained days gets them, unless it was edited', () => {
+  const t = { id: 'x', version: 2, about: 'new', days: [{ name: 'A', exercises: [] }, { name: 'B', exercises: [{ name: 'Squat', sets: 1 }] }] }, old = () => ({ id: 'x', about: 'old', days: [{ id: 'kept', name: 'A', exercises: [] }] });
+  const s = { programs: { x: old() } }; T.ensurePrograms(s, [t]); T.ensurePrograms(s, [t]);
+  assert.deepEqual(s.programs.x.days.map((d) => d.id), ['kept', 'x-d1']); assert.equal(s.programs.x.about, 'new');
+  const mine = { programs: { x: { ...old(), edited: true } } }; T.ensurePrograms(mine, [t]); assert.equal(mine.programs.x.days.length, 1);
 });
 
 // ---- weekly balance

@@ -1,7 +1,7 @@
 // Start-up, the tab bar and drawing the current screen.
 /* global Photos */
 import { KEY, app, follow, load, save } from './store.js';
-import { $, closeSheet, listen, on, render, setPainter, toast, ui } from './ui.js';
+import { $, closeSheet, listen, on, render, seg, setPainter, toast, ui } from './ui.js';
 import { plural, today } from './util.js';
 import { Drive } from './drive.js';
 import { Backgrounds } from './backgrounds.js';
@@ -9,10 +9,12 @@ import { viewToday } from './view-today.js';
 import { tick, viewTrain } from './view-train.js';
 import './view-custom.js';
 import { takeShared } from './view-videos.js';
-import { viewFood } from './view-food.js';
+import { viewFoodLog } from './view-food.js';
+import { viewRecipes } from './view-recipes.js';
 import { afterBody, viewBody } from './view-body.js';
 import { backupBar, paintDrive, viewFirst, viewMore } from './view-more.js';
 
+const viewFood = () => `${seg('food-tab', [['log', 'Log'], ['recipes', 'Recipes']], ui.food, 'Food')}${ui.food === 'recipes' ? viewRecipes() : viewFoodLog()}`;
 const TABS = [['today', 'Today', viewToday], ['train', 'Train', viewTrain], ['food', 'Food', viewFood], ['body', 'Body', viewBody], ['more', 'More', viewMore]];
 let shown = '', drawnOn = '';
 setPainter(() => {
@@ -28,7 +30,7 @@ setPainter(() => {
   $('view').innerHTML = (TABS.find(([k]) => k === ui.tab) || TABS[0])[2]();
   if (ui.tab === 'body') afterBody();
   tick();
-  Backgrounds.on(ui.tab === 'train' && ui.train !== 'log' ? ui.train : ui.tab);
+  Backgrounds.on(ui.tab === 'train' && ui.train !== 'log' ? ui.train : ui.tab === 'food' && ui.food === 'recipes' ? 'recipes' : ui.tab);
   window.scrollTo(0, shown === ui.tab ? y : 0);
   shown = ui.tab;
 });

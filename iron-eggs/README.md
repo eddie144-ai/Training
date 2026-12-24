@@ -30,6 +30,10 @@ plan for that week. Each exercise counts once, for its main muscle, worked out f
 counted until you set it. It warns when over 40% of 20 or more sets are arms, and late in the week when chest, back or
 legs have none, or under 6 of 40 or more. Today shows the same line.
 
+**Recipes:** **Food → Recipes** has Vince Gironda meals and Mike Dolce style recipes (`js/recipes.js`). Every one is a list of
+ingredients in grams, so its calories, protein, carbs and fat are added up, never typed in. Methods are written for the app.
+To add one, give its `parts`; a food that isn't in the table yet goes in `FOODS`.
+
 **Saved videos:** **Train → Videos** keeps links to workout videos (`js/videos.js`), loaded from a JSON list, pasted, or
 shared to the installed app from another Android app. The list lives in the log on the phone and in its backups, never
 in this repo. A video whose description doesn't name the exercise says so until you fill it in. Start fresh keeps the list.
