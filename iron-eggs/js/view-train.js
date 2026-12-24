@@ -5,6 +5,7 @@ import { $, S, ask, card, closeSheet, field, on, onChange, onInput, onSubmit, re
 import { esc, fmt, fmtDate, plural, today, uid } from './util.js';
 import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, lifted, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
 import { MINE } from './custom.js';
+import { viewVideos } from './view-videos.js';
 import { liftChart } from './charts.js';
 import { Drive } from './drive.js';
 
@@ -302,7 +303,7 @@ on({
   'session-del': (el) => ask('Delete this session from your history?', 'Delete', () => { S().workouts = S().workouts.filter((w) => w.id !== el.dataset.id); save(); render(); }, true),
   'train-tab': (el) => { ui.train = el.dataset.v; render(); },
 });
-export const viewTrain = () => `${seg('train-tab', [['log', 'Workout'], ['history', 'History']], ui.train, 'Train')}${ui.train === 'log' ? viewWorkout() : viewHistory()}`;
+export const viewTrain = () => `${seg('train-tab', [['log', 'Workout'], ['history', 'History'], ['videos', 'Videos']], ui.train, 'Train')}${{ log: viewWorkout, history: viewHistory, videos: viewVideos }[ui.train]()}`;
 
 // ---- on Today
 export function workoutCard() {

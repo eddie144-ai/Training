@@ -10,12 +10,12 @@ export const VERSION = 2;
 const byId = (x) => x.id, byDate = (x) => x.date;
 const LISTS = {
   workouts: byId, meals: byId, weights: byDate, measurements: byDate, myFoods: byId, scanned: (x) => x.code, labels: byId,
-  fasts: byId, diary: byId, photos: byId, customExercises: byId, garmin: byDate, myRecipes: byId, mealPresets: byId, targetLog: null, gyms: byId,
+  fasts: byId, diary: byId, photos: byId, customExercises: byId, garmin: byDate, myRecipes: byId, mealPresets: byId, targetLog: null, gyms: byId, videos: byId,
 };
 const MAPS = ['programs', 'baselines', 'fastDays', 'girondaDays', 'exAliases', 'exPhotos'];
 export const LABELS = {
   workouts: 'Training sessions', meals: 'Meals', weights: 'Weigh-ins', measurements: 'Measurements', photos: 'Progress photo records',
-  programs: 'Programmes', scanned: 'Scanned foods', exAliases: 'Renamed exercises', girondaDays: 'Gironda day marks', chainLog: 'Chain ticks', scores: 'Food scores', bests: 'Best lifts kept', customExercises: 'Your exercises', diary: 'Diary entries', garmin: 'Garmin days', myFoods: 'Your foods', myRecipes: 'Your recipes', labels: 'Saved labels',
+  programs: 'Programmes', scanned: 'Scanned foods', exAliases: 'Renamed exercises', girondaDays: 'Gironda day marks', chainLog: 'Chain ticks', scores: 'Food scores', bests: 'Best lifts kept', customExercises: 'Your exercises', videos: 'Saved videos', diary: 'Diary entries', garmin: 'Garmin days', myFoods: 'Your foods', myRecipes: 'Your recipes', labels: 'Saved labels',
 };
 
 function hash(x) {

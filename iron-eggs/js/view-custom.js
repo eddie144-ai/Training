@@ -28,6 +28,9 @@ function draw() {
 const repaint = () => { $('wk-preview').innerHTML = preview(); };
 function finish(day) { now = { text: '', name: '' }; note = ''; ui.dayId = day.id; ui.train = 'log'; ui.tab = 'train'; save(); closeSheet(); render(); window.scrollTo(0, 0); }
 
+// Opens the sheet with text already in it, such as the exercises listed under a video.
+export function openWith(text, name) { now = { text, name }; note = 'Check this before saving. Where no sets or reps were given, 3 × 8–12 is filled in.'; draw(); }
+
 onInput({ 'wk-text': (el) => { now.text = el.value; repaint(); }, 'wk-name': (el) => { now.name = el.value; repaint(); } });
 onChange({ 'wk-photo': async (el) => {
   const files = [...el.files].slice(0, 6), got = [];

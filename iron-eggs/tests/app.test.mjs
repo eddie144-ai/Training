@@ -256,6 +256,37 @@ test('a new workout from a photo or typed text is checked, saved, logged, rename
   eq(errors, []); await ctx.close();
 });
 
+test('saved videos: load a list, search, use one, make a workout, and add a shared link', async () => {
+  const { ctx, page, errors } = await moved();
+  const row = (n, x) => ({ name: 'Arm Exercise (see source video)', status: 'partially identified', primary_muscle: 'biceps', equipment: ['varies'], how_to_perform: 'General.', protocol_from_description: [], listed_movements: [], source_url: `https://facebook.com/reel/10000${n}/`, source_title: `Video ${n} <b>`, ...x });
+  const many = Array.from({ length: 30 }, (_, i) => row(100 + i)).concat(row(200, { name: 'Cable Row', status: 'identified', primary_muscle: 'back', equipment: ['cable'] }), row(201, { listed_movements: ['1. KB Curl', '2. KB Clean'], protocol_from_description: ['10 reps', '4 sets'], source_title: 'Bell arms' }));
+  await tab(page, 'Train'); await btn(page, 'Videos', true).click();
+  await page.locator('[data-ch="vid-file"]').setInputFiles({ name: 'v.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) });
+  await page.getByText('Added 32 videos.').waitFor(); await btn(page, 'Done', true).click();
+  eq(await page.locator('.vid').count(), 25); await btn(page, 'Show more').click(); eq(await page.locator('.vid').count(), 32);
+  await shot(page, 'videos');
+  await page.locator('[data-in="vid-q"]').fill('cable'); eq(await page.locator('.vid').count(), 1);
+  await page.locator('.vid').click();
+  const link = page.getByRole('link', { name: 'Watch on Facebook' });
+  eq([await link.getAttribute('href'), await link.getAttribute('rel')], ['https://facebook.com/reel/10000200/', 'noopener noreferrer']);
+  await shot(page, 'sheet-video');
+  await btn(page, 'Add to today').click(); await page.locator('.exname b', { hasText: 'Cable Row' }).waitFor();
+  await btn(page, 'Videos', true).click(); await page.locator('[data-in="vid-q"]').fill('bell'); await page.locator('.vid').click();
+  await btn(page, 'Make this a workout').click();
+  eq(await page.locator('[data-in="wk-text"]').inputValue(), 'KB Curl 4x10\nKB Clean 4x10');
+  await btn(page, 'Save this workout').click(); eq(await page.locator('[data-ch="day"] option:checked').innerText(), 'Bell arms');
+  await btn(page, 'Videos', true).click(); await page.locator('[data-in="vid-q"]').fill('video 105'); await page.locator('.vid').click();
+  await page.getByText('doesn\'t name the exercise').waitFor();
+  await page.locator('[data-form="vid-edit"] [name="exercise"]').fill('Hammer curl'); await btn(page, 'Save', true).click();
+  await btn(page, 'Add to today').waitFor();
+  await page.goto(`${NEW}?share=1&title=&text=${encodeURIComponent('Lat tip https://www.facebook.com/reel/99999999/?a=1')}`);
+  eq(await page.locator('[data-form="vid-link"] [name="title"]').inputValue(), 'Lat tip');
+  await btn(page, 'Save video').click();
+  const s = await state(page); eq([s.videos.length, s.videos.at(-1).id, s.videos.find((v) => v.id === 'fb-10000105').exercise], [33, 'fb-99999999', 'Hammer curl']);
+  assert(!page.url().includes('share'), 'a reload does not ask again');
+  eq(errors, []); await ctx.close();
+});
+
 test('plates adjust by meat and eggs, undo works, and yesterday repeats', async () => {
   const { ctx, page } = await moved();
   await btn(page, /Change amounts: 250 g steak/).click();
