@@ -36,9 +36,15 @@ legs have none, or under 6 of 40 or more. Today shows the same line.
 ingredients in grams, so its calories, protein, carbs and fat are added up, never typed in. Methods are written for the app.
 To add one, give its `parts`; a food that isn't in the table yet goes in `FOODS`.
 
+**What to lift next:** each exercise on the log gets a weight from its last sessions (`js/next.js`). Every set at the
+heaviest weight reaching the top of the rep range moves it up 2.5 kg (1 kg under 20 kg). Missing the bottom twice running,
+or by a third, brings it down. When the programme moves to a new rep range, the weight is converted to match. With no sessions it starts a little under the best lift. Reps with no range, special
+techniques and plans with a different weight each set get no suggestion.
+
 **Saved videos:** **Train → Videos** keeps links to workout videos (`js/videos.js`), loaded from a JSON list, pasted, or
 shared to the installed app from another Android app. The list lives in the log on the phone and in its backups, never
-in this repo. A video whose description doesn't name the exercise says so until you fill it in. Start fresh keeps the list.
+in this repo. A list can also be linked tables (`source_videos`, `exercises`, `video_exercises`); names it's unsure of are
+shown as guesses until you confirm them, and loading it again keeps your changes. A video whose description doesn't name the exercise says so until you fill it in. Start fresh keeps the list.
 
 ## Rules worth knowing
 - **PR badge:** a session gets one when an exercise beats its earlier best estimated 1-rep max. A first time doesn't count.
