@@ -256,6 +256,25 @@ test('a new workout from a photo or typed text is checked, saved, logged, rename
   eq(errors, []); await ctx.close();
 });
 
+test('weekly balance shows sets against the plan, takes a correction, and warns on Today', async () => {
+  const data = seed(), sets = (n) => Array(n).fill({ kg: 40, reps: 8 });
+  data.workouts[2].entries = [{ name: 'Curl', tech: '', sets: sets(14) }, { name: 'Leg press', tech: '', sets: sets(9) }, { name: 'Mystery move', tech: '', sets: sets(3) }];
+  const { ctx, page, errors } = await moved({ data });
+  await tab(page, 'Train'); await btn(page, 'History', true).click();
+  const row = (g) => page.locator('.balance li', { hasText: g }).innerText();
+  assert((await row('Arms')).replace(/\s+/g, ' ').startsWith('Arms 14'), await row('Arms'));
+  await page.getByText('Arm-heavy: 61%').waitFor(); await page.getByText('1 exercise not sorted yet').waitFor();
+  await shot(page, 'balance');
+  await btn(page, 'See or change what counted').click();
+  const over = await page.locator('#sheet-wrap .rows li').evaluateAll((ls) => ls.some((l) => { const n = l.querySelector('label'), x = l.querySelector('select').getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().width < 120 || n.getBoundingClientRect().right > x.left; }));
+  assert(!over, 'the dropdown leaves room for the name');
+  await page.locator('#sheet-wrap').getByLabel('Mystery move').selectOption('Back'); await btn(page, 'Done', true).click();
+  assert((await row('Back')).replace(/\s+/g, ' ').startsWith('Back 3'), 'the correction counts');
+  await btn(page, 'Week before').click(); await page.getByText('Last week', { exact: true }).waitFor();
+  await tab(page, 'Today'); await page.getByText('Arm-heavy: 54%').waitFor();
+  eq(errors, []); await ctx.close();
+});
+
 test('saved videos: load a list, search, use one, make a workout, and add a shared link', async () => {
   const { ctx, page, errors } = await moved();
   const row = (n, x) => ({ name: 'Arm Exercise (see source video)', status: 'partially identified', primary_muscle: 'biceps', equipment: ['varies'], how_to_perform: 'General.', protocol_from_description: [], listed_movements: [], source_url: `https://facebook.com/reel/10000${n}/`, source_title: `Video ${n} <b>`, ...x });
