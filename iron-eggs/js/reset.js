@@ -1,7 +1,7 @@
 // Start fresh: clears the log and keeps your best lifts. No page code in here.
 // The best lifts live in state.bests as { key: { name, sets: [{ kg, reps, date }] } }: the heaviest set and, if it is a
 // different one, the set with the best estimated max. training.js counts them as the best to beat.
-import { weekStart } from './util.js';
+import { isDay, num, weekStart } from './util.js';
 import { NEW_YEAR, setupChains } from './chains.js';
 import { makeBlock } from './blocks.js';
 import { normalise, seenFrom } from './importer.js';
@@ -19,12 +19,25 @@ export function keptBests(s) {
   }));
 }
 
+// The numbers asked for on the way: { kg, target, kcal, p }. A blank weight or goal is fine; an impossible one isn't.
+export function checkYou(v) {
+  const n = Object.fromEntries(['kg', 'target', 'kcal', 'p'].map((k) => [k, num(v[k])])), typed = (k) => String(v[k] ?? '').trim() !== '';
+  const off = (k, lo, hi) => (n[k] === null ? typed(k) : n[k] < lo || n[k] > hi);
+  if (off('kg', 30, 300) || off('target', 30, 300)) return { error: 'Enter weights between 30 and 300 kg' };
+  if (n.kcal === null || off('kcal', 1200, 6000)) return { error: 'Enter calories between 1200 and 6000' };
+  if (n.p === null || off('p', 50, 400)) return { error: 'Enter protein between 50 and 400 g' };
+  return { you: n };
+}
 // Returns a new state; the one passed in isn't changed. `old` is the current app's data, if it's on this phone: what
 // it holds now is marked as already seen, so it can't flow back in.
-export function startFresh(state, date, Meals, { keepDays = true, old = null } = {}) {
-  const start = date > NEW_YEAR ? date : NEW_YEAR, taps = state.chains.filter((c) => c.type === 'tap');
+export function startFresh(state, date, Meals, { keepDays = true, old = null, from = '', you = null } = {}) {
+  const start = isDay(from) && from >= date ? from : date > NEW_YEAR ? date : NEW_YEAR, taps = state.chains.filter((c) => c.type === 'tap');
   const settings = Object.fromEntries(Object.entries(state.settings).filter(([k]) => !LOG_SETTINGS.test(k)));
   const s = normalise({ ...Object.fromEntries(KEEP.filter((k) => state[k]).map((k) => [k, state[k]])), settings: { ...settings, followOld: false, cycleStart: weekStart(start) } });
+  if (you) {
+    Object.assign(s.settings, { target: you.target, kcalGoal: you.kcal, proteinGoal: you.p, startWeight: you.kg });
+    if (you.kg !== null) s.weights = [{ date, kg: you.kg }];
+  }
   s.bests = keptBests(state);
   s.blocks = [makeBlock('gironda', start, s.settings, Meals)];
   const others = state.chains.length ? state.chains.filter((c) => c.type !== 'tap') : setupChains([], date).filter((c) => c.type !== 'tap');

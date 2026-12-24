@@ -213,10 +213,14 @@ test('start fresh needs a backup, keeps the best lifts, survives a reload and ca
   await btn(page, 'Undo').click();
   eq((await state(page)).workouts, before.workouts, 'undo brings it all back');
   await tab(page, 'More'); await btn(page, 'Start fresh').click();
+  await page.getByLabel('Weight today (kg)').fill('1055'); await page.getByLabel('Calories a day').fill('2400');
   await Promise.all([page.waitForEvent('download'), btn(page, '1. Save a backup').click()]);
+  await btn(page, '2. Clear the log').click(); await page.getByText('Enter weights between').waitFor(); eq((await state(page)).workouts.length, 3, 'a wrong weight clears nothing');
+  await page.getByLabel('Weight today (kg)').fill('105.5'); await page.getByLabel('Goal weight (kg)').fill('95'); await shot(page, 'sheet-fresh2');
   await clear(); await page.reload();
   const s = await state(page);
-  eq([s.workouts.length, s.weights.length, s.meals.length], [0, 0, 0], 'still clear after a reload with the current app next door');
+  eq([s.workouts.length, s.weights, s.meals.length], [0, [{ date: '2026-12-24', kg: 105.5 }], 0], 'still clear after a reload with the current app next door');
+  eq([s.settings.target, s.blocks[0].start, s.blocks[0].targets.kcal], [95, '2026-12-24', 2400]); eq(await page.locator('#kg').inputValue(), '105.5');
   await tab(page, 'Train'); await page.locator('[data-ch="day"]').selectOption('my4week-d0');
   const ex = page.locator('.ex').first();
   eq(await ex.locator('.plate').getAttribute('aria-label'), 'Reverse Grip Bench Press: personal best 65 kg × 8. See the chart');
