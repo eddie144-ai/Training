@@ -231,7 +231,7 @@ test('a new workout from a photo or typed text is checked, saved, logged, rename
   const { ctx, page, errors } = await moved(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   let sent = null, found = true;
   await ctx.route(/generativelanguage\.googleapis\.com/, (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); sent = r.request().postDataJSON(); return r.fulfill({ headers: cors, json: { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ found, text: found ? 'Goblet squat 3x12\nPlank 3x45 sec' : '' }) }] } }] } }); });
-  await tab(page, 'Train'); await btn(page, '+ New workout').click();
+  await tab(page, 'Train'); await btn(page, '+ New workout').click(); await btn(page, 'Type or photo').click();
   await page.getByText('Read a photo or screenshot').click();
   await page.getByLabel('Gemini API key').fill('test-key'); await btn(page, 'Save the key').click();
   const pick = () => page.locator('[data-ch="wk-photo"]').setInputFiles({ name: 'w.png', mimeType: 'image/png', buffer: JPG });
@@ -256,9 +256,34 @@ test('a new workout from a photo or typed text is checked, saved, logged, rename
   await page.locator('[data-ch="wk-rename"]').fill('Hotel'); await page.locator('[data-ch="wk-rename"]').blur();
   await btn(page, 'Delete this workout').click(); await btn(page, 'Delete', true).click();
   s = await state(page); eq([!!s.programs['my-workouts'], s.workouts.length], [false, 4], 'the workout goes, its session stays');
-  await btn(page, '+ New workout').click(); await btn(page, 'Pick from the exercise list').click();
-  await page.locator('[data-in="ex-search"]').fill('dips'); await page.locator('#ex-hits .line').first().click();
-  eq((await state(page)).programs['my-workouts'].days[0].exercises.length, 1, 'picked from the list');
+  eq(errors, []); await ctx.close();
+});
+
+test('build a workout: different weights and reps each set, kept if the app closes, then logged as planned', async () => {
+  const { ctx, page, errors } = await moved();
+  const set = (name, n, unit) => page.getByLabel(`${name}, set ${n}, ${unit}`, { exact: true }), find = page.locator('[data-in="wk-find"]'), hit = (t) => page.locator('#wk-hits .line', { hasText: t }).first();
+  await tab(page, 'Train'); await btn(page, '+ New workout').click();
+  await page.locator('[data-in="wk-title"]').fill('Back <day>');
+  await find.fill('lat pulldown'); const name = (await page.locator('#wk-hits .line span').first().innerText()); await hit(name).click();
+  await set(name, 1, 'kg').fill('50'); await set(name, 1, 'reps').fill('12');
+  await btn(page, `Add a set to ${name}`).click(); eq([await set(name, 2, 'kg').inputValue(), await set(name, 2, 'reps').inputValue()], ['50', '12'], 'a new set copies the one above');
+  await set(name, 2, 'kg').fill('57,5'); await set(name, 2, 'reps').fill('10'); await btn(page, `Add a set to ${name}`).click(); await set(name, 3, 'kg').fill('60'); await set(name, 3, 'reps').fill('8');
+  await page.reload(); await tab(page, 'Train'); await btn(page, '+ New workout').click(); eq(await set(name, 2, 'kg').inputValue(), '57.5', 'still there after closing the app');
+  await find.fill('My odd <lift>'); await hit('Add “My odd <lift>”').click(); await set('My odd <lift>', 1, 'reps').fill('15');
+  await btn(page, 'Move My odd <lift> up').click(); await btn(page, 'Move My odd <lift> down').click();
+  await btn(page, `Add a set to ${name}`).click(); await btn(page, `Remove set 4 of ${name}`).click(); await shot(page, 'sheet-builder');
+  await btn(page, 'Save this workout').click();
+  eq(await page.locator('[data-ch="day"] option:checked').innerText(), 'Back <day>'); eq(await page.locator('.exname b').allInnerTexts(), [name, 'My odd <lift>']);
+  await page.getByText('50 kg × 12, 57.5 kg × 10, 60 kg × 8').first().waitFor(); eq(await set(name, 3, 'reps').getAttribute('placeholder'), '8');
+  await set(name, 1, 'reps').fill('11'); await btn(page, 'As planned').first().click(); await shot(page, 'planned');
+  await btn(page, 'Complete session').click();
+  const s = await state(page); eq(s.workouts.at(-1).entries[0].sets.map((x) => [x.kg, x.reps]), [[50, 11], [57.5, 10], [60, 8]], 'what was typed wins over the plan'); eq(await page.evaluate(() => '_new' in JSON.parse(localStorage.getItem('ironeggs.drafts'))), false);
+  // The same editor changes a saved day, and a typed workout can be moved into the builder.
+  await tab(page, 'Train'); await page.locator('[data-ch="day"]').selectOption({ label: 'Back <day>' }); await btn(page, 'Edit this day').click();
+  await page.locator('#sheet-wrap').getByLabel(`${name}, set 1, reps`).fill('14'); await btn(page, 'Done', true).click(); await page.getByText('50 kg × 14, 57.5 kg × 10, 60 kg × 8').first().waitFor();
+  await btn(page, '+ New workout').click(); await btn(page, 'Type or photo').click(); await page.locator('[data-in="wk-text"]').fill('Leg press 12, 10, 8 @ 100, 110, 120 kg'); await btn(page, 'Change sets, weights or reps first').click();
+  await set('Leg press', 3, 'kg').waitFor(); eq([await set('Leg press', 3, 'kg').inputValue(), await set('Leg press', 3, 'reps').inputValue()], ['120', '8']);
+  await btn(page, 'Clear it').click(); eq(await page.locator('#sheet-wrap .plan.shot').count(), 0); await page.locator('#toast').getByRole('button', { name: 'Undo' }).click(); eq(await page.locator('#sheet-wrap .plan.shot').count(), 1);
   eq(errors, []); await ctx.close();
 });
 

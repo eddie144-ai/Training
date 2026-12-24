@@ -317,16 +317,39 @@ const W = await import('../js/custom.js');
 const short = (text) => W.parseWorkout(text).map((d) => [d.name, ...d.exercises.map((e) => `${e.name}|${e.sets}|${e.reps}|${e.note}${e.ss ? '|ss' : ''}`)]);
 test('workout text: the usual ways of writing sets and reps', () => {
   assert.deepEqual(short('Bench press 4x8 60kg\n- Lateral raise: 3 sets of 12-15\n3) Push ups 3 x failure\nPlank 3x45 sec\n3x8 Bent-over row\nBack squat 5 × 5 @ 100 kg\nRow 60 kg x 8 x 3\nLeg press'),
-    [['', 'Bench press|4|8|60 kg', 'Lateral raise|3|12–15|', 'Push ups|3|failure|', 'Plank|3|45 s|', 'Bent-over row|3|8|', 'Back squat|5|5|100 kg', 'Row|3|8|60 kg', 'Leg press|3|8–12|']]);
+    [['', 'Bench press|4|8|', 'Lateral raise|3|12–15|', 'Push ups|3|failure|', 'Plank|3|45 s|', 'Bent-over row|3|8|', 'Back squat|5|5|', 'Row|3|8|', 'Leg press|3|8–12|']]);
   assert.deepEqual(short('2x Dumbbell Pullover into Chest Press 4 x 8\n21s curl 3x21\n45 degree back extension 3x15 each side'), [['', '2x Dumbbell Pullover into Chest Press|4|8|', '21s curl|3|21|', '45 degree back extension|3|15|each side']]);
 });
 test('workout text: finished sets, supersets, titles, and lines that are not exercises', () => {
-  assert.deepEqual(short('Bench 60x8, 60x8, 55x6'), [['', 'Bench|3|8|60×8, 60×8, 55×6']]);
-  assert.deepEqual(short('Bench press\n60x8\n60x8\n55 x 6'), [['', 'Bench press|3|8|60×8, 60×8, 55×6']]);
+  assert.deepEqual(short('Bench 60x8, 60x8, 55x6'), [['', 'Bench|3|8, 8, 6|']]);
+  assert.deepEqual(short('Bench press\n60x8\n60x8\n55 x 6'), [['', 'Bench press|3|8, 8, 6|']]);
   assert.deepEqual(short('A1 Curl 3x10\nA2 Pushdown 3x10\nB1. Dips 3x8'), [['', 'Curl|3|10||ss', 'Pushdown|3|10|', 'Dips|3|8|']]);
   assert.deepEqual(short('Push day:\nDips 3x8\nRest 90 sec\nLEGS\nLeg press 3x12\nWed 12 Nov'), [['Push day', 'Dips|3|8|'], ['LEGS', 'Leg press|3|12|']]);
   assert.deepEqual(short('Hotel gym\nGoblet squat 3x12\nChest press 3x10'), [['Hotel gym', 'Goblet squat|3|12|', 'Chest press|3|10|']]);
   assert.deepEqual(short(' \n---\n'), []);
+});
+const Plan = await import('../js/plan.js');
+test('workout text: weights and reps that change from set to set', () => {
+  const says = (text) => W.parseWorkout(text)[0].exercises.map((e) => `${e.name}: ${Plan.planText(e)}${e.note ? ` (${e.note})` : ''}`)[0];
+  for (const [text, want] of [
+    ['Bench press 4x8 60kg', 'Bench press: 4 × 8 at 60 kg'], ['Curl 3x10-12', 'Curl: 3 × 10–12'], ['Bench 60x8, 60x8, 55x6', 'Bench: 60 kg × 8, 60 kg × 8, 55 kg × 6'],
+    ['Bench 60kg x 12, 70kg x 10, 80kg x 6', 'Bench: 60 kg × 12, 70 kg × 10, 80 kg × 6'], ['Lat pulldown 12, 10, 8 @ 50, 55, 60kg', 'Lat pulldown: 50 kg × 12, 55 kg × 10, 60 kg × 8'],
+    ['Squat 3x12/10/8 100 kg', 'Squat: 12, 10, 8 at 100 kg'], ['Squat 4 sets 12, 10, 8, 6', 'Squat: 12, 10, 8, 6'], ['Row 60x10,8,6', 'Row: 10, 8, 6 at 60 kg'], ['Row 3x8 50/55/60 kg', 'Row: 50 kg × 8, 55 kg × 8, 60 kg × 8'],
+    ['Bench 135 lb 3x5', 'Bench: 3 × 5 at 61 kg (135 lb)'], ['Press\n40 kg\n3x5', 'Press: 3 × 5 at 40 kg'], ['Lunge 3x10/10', 'Lunge: 3 × 10 (/10)'],
+  ]) assert.equal(says(text), want);
+});
+test('planned sets: kept in step, carried onto the log, and weights dropped when the exercise changes', () => {
+  const e = Plan.setPlan({ id: 'e1', name: 'Bench Press' }, [{ kg: '60,5', reps: ' 12 ' }, { kg: '', reps: '10' }, { kg: 'x', reps: 'failure' }]);
+  assert.deepEqual([e.sets, e.reps, e.plan], [3, '12, 10, failure', [{ kg: 60.5, reps: '12' }, { kg: null, reps: '10' }, { kg: null, reps: 'failure' }]]);
+  assert.deepEqual(Plan.planOf({ sets: 3, reps: '12/10/8' }).map((x) => x.reps), ['12', '10', '8']); assert.deepEqual(Plan.planOf({ sets: 2, reps: '8–12' }).map((x) => x.reps), ['8–12', '8–12']);
+  assert.equal(Plan.planText({ sets: 3, reps: '8–12' }), '3 × 8–12'); assert.equal(Plan.planText(Plan.setPlan({}, [{}])), '1 set');
+  assert.deepEqual(e.plan.map(Plan.fillable), [{ kg: '60.5', reps: '12' }, { kg: null, reps: '10' }, { kg: null, reps: null }]);
+  const s = gym(), d = W.addWorkouts(s, [{ name: 'A', exercises: [e] }]), x = d.exercises[0], drafts = { [T.draftKey(W.MINE, d.id)]: { [x.id]: { sets: [{ kg: '60', reps: '12' }] } } };
+  T.swapExercise(s, drafts, W.MINE, d.id, x.id, { name: 'Dips' }, false);
+  assert.deepEqual(drafts[T.draftKey(W.MINE, d.id)]._once[0].plan, [{ kg: null, reps: '10' }, { kg: null, reps: 'failure' }]);
+  T.swapExercise(s, {}, W.MINE, d.id, x.id, { name: 'Dips' }, true); assert.ok(x.plan.every((p) => p.kg === null));
+  assert.deepEqual(T.newExercise(s, { name: 'Never done' }, true).plan, [{ kg: null, reps: '' }]);
+  assert.equal(T.newExercise(s, { name: s.workouts[0].entries[0].name }, true).plan[0].kg, T.lastFor(s, s.workouts[0].entries[0].name).sets[0].kg);
 });
 test('your own workout is logged like any other and leaves the programme and its order alone', () => {
   const s = gym(), next = T.nextDay(s, T.activeProgram(s)).id, d = W.addWorkouts(s, W.parseWorkout('Barbell Squat 3x5\nDips 3x8'), 'Hotel');

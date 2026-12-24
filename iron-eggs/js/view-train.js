@@ -2,16 +2,18 @@
 /* global Library, Cut, Session */
 import { app, save, saveDrafts } from './store.js';
 import { $, S, ask, card, closeSheet, field, on, onChange, onInput, onSubmit, render, seg, sheet, toast, ui } from './ui.js';
-import { esc, fmt, fmtDate, plural, today, uid } from './util.js';
-import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, lifted, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
+import { esc, fmt, fmtDate, plural, today } from './util.js';
+import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, lifted, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, newExercise, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
 import { MINE } from './custom.js';
 import { viewVideos } from './view-videos.js';
 import { balanceCard, balanceLine } from './view-balance.js';
+import { fillable, planText, withoutKg } from './plan.js';
+import { planCards } from './view-plan.js';
 import { liftChart } from './charts.js';
 import { Drive } from './drive.js';
 
 let raw = null, lib = null;
-async function library() {
+export async function library() {
   raw ||= await fetch('../gym-fuel/exercises.json').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
   return (lib ||= buildLibrary(raw, S().customExercises));
 }
@@ -66,19 +68,20 @@ const beaten = (e, dr) => recordText(S(), shownName(e, dr), readSets({ sets: dr?
 // ---- one exercise
 function exercise(prog, day, e, draft, maxes) {
   const dr = draft[e.id] || {}, name = shownName(e, dr), mode = logMode(e), tech = techOf(e), last = lastFor(S(), name), key = historyKey(S(), name), max = maxes[key], top = topSet(last?.sets), record = beaten(e, dr);
+  const plan = dr.swap ? withoutKg(e) : e.plan, canFill = !dr.only && plan?.some((x) => { const f = fillable(x); return f.kg || f.reps; });
   const planned = dr.only || Math.max(1, mode === 'singles' ? tech.sets : 1, Number(e.sets) || 1);
   const n = planned + (dr.only ? 0 : Number(dr.extra) || 0), ref = `data-eid="${esc(e.id)}"`;
-  const box = (i, k, label) => { const hint = last?.sets[i]?.[k] ?? last?.sets[last.sets.length - 1]?.[k]; return `<label class="set"><input data-in="set" ${ref} data-i="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" placeholder="${hint == null ? '' : fmt(hint)}" value="${esc(dr.sets?.[i]?.[k] ?? '')}" aria-label="${esc(name)}, set ${i + 1}, ${label}"><span>${label}</span></label>`; };
+  const box = (i, k, label) => { const hint = plan?.[Math.min(i, plan.length - 1)]?.[k] || (last?.sets[i]?.[k] ?? last?.sets[last.sets.length - 1]?.[k]); return `<label class="set"><input data-in="set" ${ref} data-i="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" placeholder="${hint == null ? '' : typeof hint === 'number' ? fmt(hint) : esc(hint)}" value="${esc(dr.sets?.[i]?.[k] ?? '')}" aria-label="${esc(name)}, set ${i + 1}, ${label}"><span>${label}</span></label>`; };
   const cols = { singles: [['kg', 'kg']], hold: [['kg', 'kg'], ['hold', 'sec']], failhold: [['kg', 'kg'], ['reps', 'reps'], ['hold', 'sec']] }[mode] || [['kg', 'kg'], ['reps', 'reps']];
   const rows = Array.from({ length: n }, (_, i) => { const warm = !!dr.sets?.[i]?.wu; return `<div class="setrow c${cols.length}"><button class="setno" data-act="warm" ${ref} data-i="${i}" aria-pressed="${warm}" aria-label="Set ${i + 1}, mark as warm-up">${warm ? 'W' : i + 1}</button>${cols.map(([k, t]) => box(i, k, t)).join('')}</div>`; }).join('');
   const sec = restSeconds(S(), name);
   return `<article class="ex ${e.ss ? 'ss' : ''}">
     <div class="exhead"><div class="extext"><button class="exname" data-act="swap" ${ref}><b>${esc(name)}</b><span>Swap</span></button>
-    <p class="muted">${dr.only ? `${plural(dr.only, 'set')} done, then swapped` : `${esc(e.sets)} × ${esc(e.reps)}`}${dr.swap ? ` · today only, instead of ${esc(e.name)}` : ''}${e.swappedFrom ? ` · took over from ${esc(e.swappedFrom)}` : e.flash ? ' · this workout only' : ''}${tech ? `<br><b>${esc(tech.name)}:</b> ${esc(tech.summary)}` : ''}${e.note ? `<br>${esc(e.note)}` : ''}${e.ss ? '<br>Superset: go straight to the next one' : ''}</p>
+    <p class="muted">${dr.only ? `${plural(dr.only, 'set')} done, then swapped` : esc(planText({ ...e, plan }))}${dr.swap ? ` · today only, instead of ${esc(e.name)}` : ''}${e.swappedFrom ? ` · took over from ${esc(e.swappedFrom)}` : e.flash ? ' · this workout only' : ''}${tech ? `<br><b>${esc(tech.name)}:</b> ${esc(tech.summary)}` : ''}${e.note ? `<br>${esc(e.note)}` : ''}${e.ss ? '<br>Superset: go straight to the next one' : ''}</p>
     ${last ? `<p>${last.start ? 'Start from' : 'Last time'} <b>${last.sets.map(setText).join(', ')}</b> <span class="muted">${fmtDate(last.date)}</span></p>` : ''}</div>${max || top ? plate(key, name, max, top, !!record) : ''}</div>
     ${rows}
     <p class="record" role="status">${esc(record)}</p>
-    ${dr.only ? '' : `<div class="row wrap"><button data-act="set-more" ${ref}>+ Set</button>${dr.extra ? `<button data-act="set-less" ${ref}>− Set</button>` : ''}${last ? `<button data-act="same" ${ref}>Same as last time</button>` : ''}${e.flash ? `<button class="danger" data-act="once-del" ${ref}>Remove</button>` : ''}</div>`}
+    ${dr.only ? '' : `<div class="row wrap"><button data-act="set-more" ${ref}>+ Set</button>${dr.extra ? `<button data-act="set-less" ${ref}>− Set</button>` : ''}${canFill ? `<button data-act="planned" ${ref}>As planned</button>` : ''}${last ? `<button data-act="same" ${ref}>Same as last time</button>` : ''}${e.flash ? `<button class="danger" data-act="once-del" ${ref}>Remove</button>` : ''}</div>`}
     <div class="rest" role="group" aria-label="Rest after ${esc(name)}"><span>Rest</span>${Session.REST_CHOICES.map((v) => `<button data-act="rest-pick" ${ref} data-v="${v}" aria-pressed="${v === sec}">${v}</button>`).join('')}<button class="go" data-act="rest-go" ${ref}>Start</button></div>
     <input data-in="ex-note" ${ref} placeholder="Note" aria-label="Note for ${esc(name)}" value="${esc(dr.note || '')}">
   </article>`;
@@ -180,6 +183,14 @@ on({
     last.sets.slice(0, n).forEach((x, i) => { const now = (dr.sets[i] ||= {}); for (const k of ['kg', 'reps', 'hold']) if (x[k] != null && !String(now[k] ?? '').trim()) now[k] = String(x[k]); });
     saveDrafts(); render();
   },
+  planned: (el) => {
+    const [p, d] = ids(), eid = el.dataset.eid, { ex } = findExercise(S(), app.drafts, p, d, eid);
+    begin();
+    const dr = row(eid), one = logMode(ex) === 'singles';
+    dr.sets ||= [];
+    (dr.swap ? withoutKg(ex) : ex.plan).forEach((x, i) => { const now = (dr.sets[i] ||= {}), f = fillable(x); for (const k of one ? ['kg'] : ['kg', 'reps']) if (f[k] && !String(now[k] ?? '').trim()) now[k] = f[k]; });
+    saveDrafts(); render();
+  },
   feel: (el) => { const x = begin(), v = Number(el.dataset.v); x.feel = x.feel === v ? 0 : v; saveDrafts(); render(); },
   clear: () => ask('Clear everything typed for this session?', 'Clear', () => { delete app.drafts[draftKey(...ids())]; saveDrafts(); render(); }, true),
   'once-del': (el) => { const d = draftOf(...ids()); d._once = (d._once || []).filter((e) => e.id !== el.dataset.eid); delete d[el.dataset.eid]; saveDrafts(); render(); },
@@ -222,7 +233,7 @@ function use(pick) {
   const [pid, did] = ids(), p = picking;
   if (p.program) {
     const prog = S().programs[pid];
-    prog.days.find((d) => d.id === did).exercises.push({ id: uid(), name: pick.name, libId: pick.id || '', sets: 3, reps: '8–12', note: '', ss: false, tech: '' });
+    prog.days.find((d) => d.id === did).exercises.push(newExercise(S(), pick));
     prog.edited = true; save(); closeSheet(); render(); drawDay(); return;
   }
   ui.dayId = did;
@@ -267,19 +278,15 @@ on({
   prog: (el) => { const p = S().programs[el.dataset.id], st = S().settings; st.family = p.family; if (p.family === 'hit') st.tier = p.tier || 'intermediate'; st.active[p.family] = p.id; ui.dayId = null; save(); closeSheet(); render(); },
   'edit-day': () => drawDay(),
   'day-add': () => openPicker({ program: true }),
-  'day-move': (el) => { const { list, i } = spot(el), j = i + Number(el.dataset.v); if (!list[j]) return; [list[i], list[j]] = [list[j], list[i]]; edited(); },
-  'day-del': (el) => { const { list, i } = spot(el); list.splice(i, 1); edited(); },
 });
 onChange({
   cycle: (el) => { if (el.value) { S().settings.cycleStart = el.value; save(); render(); } },
-  'day-field': (el) => { const { list, i } = spot(el), k = el.dataset.k; if (k === 'sets') list[i].sets = Math.max(1, Math.min(20, Number(el.value) || 1)); else if (el.value.trim()) list[i][k] = el.value.trim(); edited(false); },
 });
-const spot = (el) => { const list = current().day.exercises; return { list, i: list.findIndex((e) => e.id === el.dataset.id) }; };
-function edited(redraw = true) { current().prog.edited = true; save(); render(); if (redraw) drawDay(); }
 function drawDay() {
-  const { prog, day } = current();
+  const { prog, day } = current(), mine = prog.id === MINE;
   ui.dayId = day.id;
-  sheet('Edit programme day', `<p><b>${esc(day.name)}</b><br><span class="muted">${esc(prog.name)}. Changes here are permanent.</span></p>${prog.id === MINE ? `<label class="field">Name<input data-ch="wk-rename" maxlength="60" value="${esc(day.name)}"></label>` : ''}${day.exercises.map((e) => `<fieldset class="shot"><b>${esc(e.name)}</b><div class="row"><label class="field">Sets<input data-ch="day-field" data-k="sets" data-id="${esc(e.id)}" inputmode="numeric" value="${esc(e.sets)}"></label><label class="field">Reps<input data-ch="day-field" data-k="reps" data-id="${esc(e.id)}" value="${esc(e.reps)}"></label><button class="icon" data-act="day-move" data-v="-1" data-id="${esc(e.id)}" aria-label="Move ${esc(e.name)} up">↑</button><button class="icon" data-act="day-move" data-v="1" data-id="${esc(e.id)}" aria-label="Move ${esc(e.name)} down">↓</button><button class="icon" data-act="day-del" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.name)}">✕</button></div></fieldset>`).join('')}<button data-act="day-add">+ Add an exercise</button>${prog.id === MINE ? '<button class="danger" data-act="wk-del">Delete this workout</button>' : ''}`);
+  sheet('Edit this day', `${mine ? `<label class="field">Name<input data-ch="wk-rename" maxlength="60" value="${esc(day.name)}"></label>` : `<p><b>${esc(day.name)}</b></p>`}<p class="muted">${mine ? '' : `${esc(prog.name)}. `}Changes here are kept for next time.</p>
+    ${planCards(day.exercises, (redraw) => { prog.edited = true; save(); if (redraw) drawDay(); })}<button data-act="day-add">+ Add an exercise</button>${mine ? '<button class="danger" data-act="wk-del">Delete this workout</button>' : ''}<button class="primary" data-act="close">Done</button>`, render);
 }
 
 // ---- history

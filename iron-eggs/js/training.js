@@ -1,7 +1,8 @@
 // Programmes, the workout draft, swaps and completing a session. Uses the current app's Library, Cut, Session and
 // TECHNIQUES (loaded as plain scripts from gym-fuel/). No page code in here.
 /* global Library, Cut, Session, TECHNIQUES */
-import { clone, daysBetween, num, today, uid } from './util.js';
+import { setPlan, withoutKg } from './plan.js';
+import { clone, daysBetween, fmt, num, today, uid } from './util.js';
 
 export const draftKey = (pid, did) => `${pid}|${did}`;
 export const historyKey = (s, name) => Cut.resolveKey(name, s.exAliases);
@@ -198,18 +199,25 @@ export function swapExercise(s, drafts, pid, did, eid, pick, keep) {
   const done = (dr.sets || []).filter(typed).length;
   if (done) {
     const total = (Number(ex.sets) || 1) + (Number(dr.extra) || 0);
-    (draft._once ||= []).push({ id: uid(), name: pick.name, libId: pick.id || '', sets: Math.max(1, total - done), reps: ex.reps, note: '', ss: false, tech: '', flash: true, afterId: eid, swappedFrom: shownName(ex, dr) });
+    (draft._once ||= []).push({ id: uid(), name: pick.name, libId: pick.id || '', sets: Math.max(1, total - done), reps: ex.reps, ...(ex.plan ? setPlan({}, withoutKg(ex).slice(done)) : {}), note: '', ss: false, tech: '', flash: true, afterId: eid, swappedFrom: shownName(ex, dr) });
     dr.sets = dr.sets.filter(typed);
     dr.only = done;
-  } else if (once) { Object.assign(ex, { name: pick.name, libId: pick.id || '' }); delete dr.rested; }
+  } else if (once) { Object.assign(ex, { name: pick.name, libId: pick.id || '' }); if (ex.plan) ex.plan = withoutKg(ex); delete dr.rested; }
   else if (!keep) dr.swap = { name: pick.name, libId: pick.id || '' };
   if (keep && !once) {
     if (done && !dr.swap) dr.swap = { name: ex.name, libId: ex.libId || '' };
     else if (!done) delete dr.swap;
     ex.name = pick.name; ex.libId = pick.id || '';
+    if (ex.plan) ex.plan = withoutKg(ex);
     prog.edited = true;
   }
   return true;
+}
+// A new exercise for a workout, starting from the sets you did last time. With no history, `blank` gives one empty set.
+export function newExercise(s, pick, blank = false) {
+  const e = { id: uid(), name: pick.name, libId: pick.id || '', sets: 3, reps: '8–12', note: '', ss: false, tech: '' }, last = lastFor(s, pick.name);
+  if (last) return setPlan(e, last.sets.map((x) => ({ kg: x.kg, reps: x.reps != null ? fmt(x.reps) : x.hold != null ? `${fmt(x.hold)} s` : '' })));
+  return blank ? setPlan(e, [{}]) : e;
 }
 export function addOnce(drafts, pid, did, pick) {
   const e = { id: uid(), name: pick.name, libId: pick.id || '', sets: 3, reps: '8–12', note: '', ss: false, tech: '', flash: true };

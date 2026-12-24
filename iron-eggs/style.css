@@ -196,6 +196,8 @@ video { width: 100%; max-height: 260px; border-radius: 10px; background: #000; o
 .setrow.c1 { grid-template-columns: 48px minmax(0, 1fr); }
 .setrow.c3 { grid-template-columns: 48px repeat(3, minmax(0, 1fr)); }
 .setno { padding: 0; }
+.setrow.plan { grid-template-columns: 20px repeat(2, minmax(0, 1fr)) 48px; }
+span.setno { text-align: center; color: var(--muted); }
 .setno[aria-pressed="true"] { color: var(--yolk); }
 .set { position: relative; display: block; }
 .set input { font-size: 19px; font-weight: 600; padding-right: 42px; }

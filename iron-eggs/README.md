@@ -21,7 +21,9 @@ missing. Nothing already here is removed. Replacing the whole log is a separate 
 **Start fresh** (More) clears the log after a backup is saved. It keeps the best lifts (`state.bests`), programmes,
 exercises and targets, and the day counts if ticked. Drive starts new files, so its earlier backups aren't overwritten.
 
-**Your own workouts:** **Train → New workout** takes typed or pasted text, or a photo or screenshot read by the photo AI
+**Your own workouts:** **Train → New workout** builds one exercise by exercise, with a weight and reps for each set
+(`js/plan.js`, `js/view-plan.js`; **Edit this day** uses the same editor). An exercise's `plan` holds the sets, and `sets`
+and `reps` are kept in step with it. It also takes typed or pasted text, or a photo or screenshot read by the photo AI
 (your own key). `js/custom.js` turns the lines into days, shown for checking before they're saved. They sit in a
 programme called My workouts and can be done any day without changing the one in use. The picture isn't kept.
 
