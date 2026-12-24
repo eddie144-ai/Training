@@ -8,6 +8,7 @@ import { Backgrounds } from './backgrounds.js';
 import { viewToday } from './view-today.js';
 import { tick, viewTrain } from './view-train.js';
 import './view-custom.js';
+import { takeShared } from './view-videos.js';
 import { viewFood } from './view-food.js';
 import { afterBody, viewBody } from './view-body.js';
 import { backupBar, paintDrive, viewFirst, viewMore } from './view-more.js';
@@ -44,6 +45,7 @@ load();
 catchUp();
 if (app.S) save(); // proves storage works before anything is typed
 render();
+takeShared();
 Backgrounds.load(1).then(() => { if (ui.tab === 'more') render(); });
 Drive.start({
   getState: () => app.S, save, today, photos: () => Photos.all(),

@@ -339,6 +339,43 @@ test('your own workout is logged like any other and leaves the programme and its
   assert.ok(!s.programs[W.MINE]); assert.equal(T.activeProgram(s).id, 'my4week');
 });
 
+// ---- saved videos
+const V = await import('../js/videos.js');
+const { addMissing } = await import('../js/importer.js');
+const rows = [
+  { name: 'Cable Row', status: 'identified', primary_muscle: 'back', equipment: ['cable rope / smith'], how_to_perform: 'Pull.', protocol_from_description: [], listed_movements: [], source_url: 'https://facebook.com/reel/1000001/', source_title: 'Rows!' },
+  { name: 'Arm Workout (see source video)', status: 'partially identified', primary_muscle: 'arms (biceps/triceps)', equipment: ['varies'], how_to_perform: 'General.', protocol_from_description: ['10 reps', '4 sets'], listed_movements: ['1. KB Curl', '2. Crunches: slow', 'biceps', 'Sit tall'], source_url: 'https://facebook.com/reel/1000002/', source_title: 'Arms' },
+  { name: 'x', status: 'unidentified', primary_muscle: null, equipment: [], source_url: 'https://facebook.com/watch/?ref=saved&v=1000003', source_title: 'Watch' },
+  { name: 'Dumbbell for sale', status: 'not-an-exercise (product)', source_url: 'fb://marketplace/1', source_title: 'Dumbbell for sale' },
+  { name: 'Bad', status: 'identified', source_url: 'javascript:alert(1)', source_title: 'Bad' },
+];
+test('videos: a list loads without guessing, skips what is not a video, and adds nothing twice', () => {
+  const { videos, skipped } = V.readVideos(JSON.stringify([...rows, rows[0]]));
+  assert.deepEqual(videos.map((v) => [v.id, v.exercise, v.group, v.kit.join()]), [['fb-1000001', 'Cable Row', 'Back', 'Cable,Machine'], ['fb-1000002', '', 'Arms', ''], ['fb-1000003', '', 'Not sorted', '']]);
+  assert.deepEqual(skipped, ['Dumbbell for sale', 'Bad']);
+  assert.equal(videos[1].how, '', 'no general advice passed off as the video\'s');
+  assert.equal(V.workoutText(videos[1]), 'KB Curl 4x10\nCrunches 4x10');
+  const s = gym(); assert.equal(V.addVideos(s, videos), 3);
+  s.videos[1].exercise = 'Mine'; assert.equal(V.addVideos(s, V.readVideos(JSON.stringify(rows)).videos), 0); assert.equal(s.videos[1].exercise, 'Mine');
+  assert.ok(V.readVideos('{').error); assert.ok(V.readVideos('[]').error); assert.ok(V.readVideos('{"kind":"iron-eggs-backup"}').error);
+});
+test('videos: search, filters and order', () => {
+  const { videos } = V.readVideos(JSON.stringify(rows)); videos[2].star = true;
+  const ids = (o) => V.findVideos(videos, o).map((v) => v.id.slice(-1)).join('');
+  assert.deepEqual([ids({}), ids({ q: 'cable row' }), ids({ q: 'curl' }), ids({ group: 'Arms' }), ids({ kit: 'Machine' }), ids({ ready: true }), ids({ q: 'zzz' })], ['312', '1', '2', '2', '1', '12', '']);
+});
+test('videos: links from pasted or shared text', () => {
+  assert.equal(V.linkIn('Look (http://m.facebook.com/reel/123456789/?x=1#a), ok'), 'https://m.facebook.com/reel/123456789/?x=1');
+  for (const t of ['', 'no link', 'javascript:alert(1)', 'ftp://a.b/c']) assert.equal(V.linkIn(t), '');
+  assert.equal(V.videoFrom('https://www.facebook.com/reel/123456789/?s=1').id, V.videoFrom('https://facebook.com/reel/123456789').id);
+  assert.equal(V.videoFrom('nope'), null);
+});
+test('videos are kept by a backup and by Start fresh', () => {
+  const s = gym(); V.addVideos(s, V.readVideos(JSON.stringify(rows)).videos);
+  assert.equal(R.startFresh(s, '2026-12-26', Meals).videos.length, 3);
+  assert.equal(addMissing(gym(), s).added.videos, 3);
+});
+
 // ---- backup files
 test('a backup file brings back the log and the photos byte for byte', async () => {
   const s = importLegacy(OLD(), NOW, Meals), bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);

@@ -25,6 +25,10 @@ exercises and targets, and the day counts if ticked. Drive starts new files, so 
 (your own key). `js/custom.js` turns the lines into days, shown for checking before they're saved. They sit in a
 programme called My workouts and can be done any day without changing the one in use. The picture isn't kept.
 
+**Saved videos:** **Train → Videos** keeps links to workout videos (`js/videos.js`), loaded from a JSON list, pasted, or
+shared to the installed app from another Android app. The list lives in the log on the phone and in its backups, never
+in this repo. A video whose description doesn't name the exercise says so until you fill it in. Start fresh keeps the list.
+
 ## Rules worth knowing
 - **PR badge:** a session gets one when an exercise beats its earlier best estimated 1-rep max. A first time doesn't count.
 - **No weed, No energy drinks, other "No" chains:** days count from day 1 on their own. A tick confirms a day; a
