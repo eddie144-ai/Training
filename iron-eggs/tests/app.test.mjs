@@ -291,6 +291,36 @@ test('build a workout: different weights and reps each set, kept if the app clos
   eq(errors, []); await ctx.close();
 });
 
+test('next weight: shown on the log, filled in, and moves up after a full session', async () => {
+  const { ctx, page, errors } = await moved({ time: '2027-01-04T18:00:00' });
+  await tab(page, 'Train'); await btn(page, '+ New workout').click(); await page.locator('[data-in="wk-find"]').fill('Test press'); await page.locator('#wk-hits .line', { hasText: 'Add “Test press”' }).click();
+  await page.getByLabel('Test press, set 1, reps').fill('8'); await btn(page, 'Add a set to Test press').click(); await btn(page, 'Save this workout').click();
+  eq(await page.locator('.next').count(), 0, 'nothing to go on yet');
+  for (const n of [1, 2]) { await page.getByLabel(`Test press, set ${n}, kg`).fill('50'); await page.getByLabel(`Test press, set ${n}, reps`).fill('8'); }
+  await btn(page, 'Complete session').click(); await tab(page, 'Train'); await page.locator('[data-ch="day"]').selectOption({ label: 'Workout 4 Jan' });
+  await page.locator('.next.up').getByText('52.5 kg').waitFor(); eq(await page.getByLabel('Test press, set 1, kg').getAttribute('placeholder'), '52.5');
+  await page.getByLabel('Test press, set 2, kg').fill('51'); await btn(page, 'Use 52.5 kg').click(); await shot(page, 'next');
+  eq([await page.getByLabel('Test press, set 1, kg').inputValue(), await page.getByLabel('Test press, set 2, kg').inputValue()], ['52.5', '51'], 'a typed weight stays');
+  eq(errors, []); await ctx.close();
+});
+
+test('saved videos: a linked list fills in the old one, marks guesses, and they can be confirmed', async () => {
+  const { ctx, page, errors } = await moved(), url = (n) => `https://facebook.com/reel/200000${n}/`, load = (x) => page.locator('[data-ch="vid-file"]').setInputFiles({ name: 'v.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(x)) });
+  await tab(page, 'Train'); await btn(page, 'Videos', true).click();
+  await load([{ source_url: url(1), source_title: 'Old title', status: 'unidentified' }]); await btn(page, 'Done', true).click();
+  const sv = (id, summary, x) => ({ id, url: url(id), summary, creator: 'Made <Up>', source_type: 'multi-exercise workout', ...x }), ex = (slug, name) => ({ slug, name, primary_muscle: 'back', equipment: ['kettlebell'], how_to: `Do the ${name}.` });
+  const list = { source_videos: [sv(1, 'Two moves'), sv(2, 'One move', { needs_review: true, review_reason: 'Grip unclear' }), sv(3, 'Pep talk', { source_type: 'motivational' })], exercises: [ex('a', 'Bell Row'), ex('b', 'Bell Swing')],
+    video_exercises: [{ source_video_id: 1, exercise_slug: 'b', order: 2, confidence: 'high', protocol: '10 reps; 4 rounds' }, { source_video_id: 1, exercise_slug: 'a', order: 1, confidence: 'medium', protocol: '10 reps; 4 rounds' }, { source_video_id: 2, exercise_slug: 'b', order: 1, confidence: 'low' }] };
+  await load(list); await page.getByText('Added 2 videos.').waitFor(); await page.getByText('more about 1 video').waitFor(); await btn(page, 'Done', true).click();
+  await btn(page, 'Needs checking', true).click(); eq(await page.locator('.vid').count(), 2);
+  await page.locator('.vid', { hasText: 'One move' }).click(); await page.getByText('Grip unclear').waitFor(); eq(await btn(page, 'Add to today').count(), 0, 'a guess can\'t be logged'); await shot(page, 'sheet-video-check');
+  await btn(page, 'that\'s right').click(); await btn(page, 'Add to today').waitFor(); await btn(page, 'Close').click();
+  await btn(page, 'All', true).click(); await page.locator('.vid', { hasText: 'Old title' }).click(); eq((await page.locator('#sheet-wrap .rows summary').allInnerTexts()).map((t) => t.replace(/^\W+/, '')), ['Bell Row', 'Bell Swing']); await shot(page, 'sheet-video-moves');
+  await btn(page, 'Make this a workout').click(); eq(await page.locator('[data-in="wk-text"]').inputValue(), 'Bell Row 4x10\nBell Swing 4x10'); await btn(page, 'Close').click();
+  await load(list); await page.getByText('already here').waitFor(); eq((await state(page)).videos.find((v) => v.id === 'fb-2000002').exercise, 'Bell Swing', 'loading again keeps what you confirmed');
+  eq(errors, []); await ctx.close();
+});
+
 test('recipes: pick a style, filter, see the breakdown, change servings and log it', async () => {
   const { ctx, page, errors } = await moved();
   await tab(page, 'Food'); await btn(page, 'Recipes', true).click();

@@ -8,6 +8,7 @@ import { MINE } from './custom.js';
 import { viewVideos } from './view-videos.js';
 import { balanceCard, balanceLine } from './view-balance.js';
 import { fillable, planText, withoutKg } from './plan.js';
+import { nextKg, nextLift } from './next.js';
 import { planCards } from './view-plan.js';
 import { liftChart } from './charts.js';
 import { Drive } from './drive.js';
@@ -69,19 +70,20 @@ const beaten = (e, dr) => recordText(S(), shownName(e, dr), readSets({ sets: dr?
 function exercise(prog, day, e, draft, maxes) {
   const dr = draft[e.id] || {}, name = shownName(e, dr), mode = logMode(e), tech = techOf(e), last = lastFor(S(), name), key = historyKey(S(), name), max = maxes[key], top = topSet(last?.sets), record = beaten(e, dr);
   const plan = dr.swap ? withoutKg(e) : e.plan, canFill = !dr.only && plan?.some((x) => { const f = fillable(x); return f.kg || f.reps; });
+  const lift = dr.only ? null : nextLift(S(), { ...e, plan }, name, today());
   const planned = dr.only || Math.max(1, mode === 'singles' ? tech.sets : 1, Number(e.sets) || 1);
   const n = planned + (dr.only ? 0 : Number(dr.extra) || 0), ref = `data-eid="${esc(e.id)}"`;
-  const box = (i, k, label) => { const hint = plan?.[Math.min(i, plan.length - 1)]?.[k] || (last?.sets[i]?.[k] ?? last?.sets[last.sets.length - 1]?.[k]); return `<label class="set"><input data-in="set" ${ref} data-i="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" placeholder="${hint == null ? '' : typeof hint === 'number' ? fmt(hint) : esc(hint)}" value="${esc(dr.sets?.[i]?.[k] ?? '')}" aria-label="${esc(name)}, set ${i + 1}, ${label}"><span>${label}</span></label>`; };
+  const box = (i, k, label) => { const hint = plan?.[Math.min(i, plan.length - 1)]?.[k] || (k === 'kg' && lift ? nextKg(lift, i) : last?.sets[i]?.[k] ?? last?.sets[last.sets.length - 1]?.[k]); return `<label class="set"><input data-in="set" ${ref} data-i="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" placeholder="${hint == null ? '' : typeof hint === 'number' ? fmt(hint) : esc(hint)}" value="${esc(dr.sets?.[i]?.[k] ?? '')}" aria-label="${esc(name)}, set ${i + 1}, ${label}"><span>${label}</span></label>`; };
   const cols = { singles: [['kg', 'kg']], hold: [['kg', 'kg'], ['hold', 'sec']], failhold: [['kg', 'kg'], ['reps', 'reps'], ['hold', 'sec']] }[mode] || [['kg', 'kg'], ['reps', 'reps']];
   const rows = Array.from({ length: n }, (_, i) => { const warm = !!dr.sets?.[i]?.wu; return `<div class="setrow c${cols.length}"><button class="setno" data-act="warm" ${ref} data-i="${i}" aria-pressed="${warm}" aria-label="Set ${i + 1}, mark as warm-up">${warm ? 'W' : i + 1}</button>${cols.map(([k, t]) => box(i, k, t)).join('')}</div>`; }).join('');
   const sec = restSeconds(S(), name);
   return `<article class="ex ${e.ss ? 'ss' : ''}">
     <div class="exhead"><div class="extext"><button class="exname" data-act="swap" ${ref}><b>${esc(name)}</b><span>Swap</span></button>
     <p class="muted">${dr.only ? `${plural(dr.only, 'set')} done, then swapped` : esc(planText({ ...e, plan }))}${dr.swap ? ` · today only, instead of ${esc(e.name)}` : ''}${e.swappedFrom ? ` · took over from ${esc(e.swappedFrom)}` : e.flash ? ' · this workout only' : ''}${tech ? `<br><b>${esc(tech.name)}:</b> ${esc(tech.summary)}` : ''}${e.note ? `<br>${esc(e.note)}` : ''}${e.ss ? '<br>Superset: go straight to the next one' : ''}</p>
-    ${last ? `<p>${last.start ? 'Start from' : 'Last time'} <b>${last.sets.map(setText).join(', ')}</b> <span class="muted">${fmtDate(last.date)}</span></p>` : ''}</div>${max || top ? plate(key, name, max, top, !!record) : ''}</div>
+    ${last ? `<p>${last.start ? 'Start from' : 'Last time'} <b>${last.sets.map(setText).join(', ')}</b> <span class="muted">${fmtDate(last.date)}</span></p>` : ''}${lift ? `<p class="next ${lift.move}">${{ up: '↑ Go up to', down: '↓ Drop to', same: 'Stay at', start: 'Start at' }[lift.move]} <b>${fmt(lift.kg)} kg</b> <span class="muted">${esc(lift.why)}</span></p>` : ''}</div>${max || top ? plate(key, name, max, top, !!record) : ''}</div>
     ${rows}
     <p class="record" role="status">${esc(record)}</p>
-    ${dr.only ? '' : `<div class="row wrap"><button data-act="set-more" ${ref}>+ Set</button>${dr.extra ? `<button data-act="set-less" ${ref}>− Set</button>` : ''}${canFill ? `<button data-act="planned" ${ref}>As planned</button>` : ''}${last ? `<button data-act="same" ${ref}>Same as last time</button>` : ''}${e.flash ? `<button class="danger" data-act="once-del" ${ref}>Remove</button>` : ''}</div>`}
+    ${dr.only ? '' : `<div class="row wrap"><button data-act="set-more" ${ref}>+ Set</button>${dr.extra ? `<button data-act="set-less" ${ref}>− Set</button>` : ''}${lift ? `<button data-act="lift" ${ref}>Use ${fmt(lift.kg)} kg</button>` : ''}${canFill ? `<button data-act="planned" ${ref}>As planned</button>` : ''}${last ? `<button data-act="same" ${ref}>Same as last time</button>` : ''}${e.flash ? `<button class="danger" data-act="once-del" ${ref}>Remove</button>` : ''}</div>`}
     <div class="rest" role="group" aria-label="Rest after ${esc(name)}"><span>Rest</span>${Session.REST_CHOICES.map((v) => `<button data-act="rest-pick" ${ref} data-v="${v}" aria-pressed="${v === sec}">${v}</button>`).join('')}<button class="go" data-act="rest-go" ${ref}>Start</button></div>
     <input data-in="ex-note" ${ref} placeholder="Note" aria-label="Note for ${esc(name)}" value="${esc(dr.note || '')}">
   </article>`;
@@ -181,6 +183,14 @@ on({
     const dr = row(eid), last = lastFor(S(), shownName(ex, dr)), n = Math.max(1, Number(ex.sets) || 1) + (dr.extra || 0);
     dr.sets ||= [];
     last.sets.slice(0, n).forEach((x, i) => { const now = (dr.sets[i] ||= {}); for (const k of ['kg', 'reps', 'hold']) if (x[k] != null && !String(now[k] ?? '').trim()) now[k] = String(x[k]); });
+    saveDrafts(); render();
+  },
+  lift: (el) => {
+    const [p, d] = ids(), eid = el.dataset.eid, { ex } = findExercise(S(), app.drafts, p, d, eid);
+    begin();
+    const dr = row(eid), lift = nextLift(S(), dr.swap ? { ...ex, plan: withoutKg(ex) } : ex, shownName(ex, dr), today()), n = Math.max(1, Number(ex.sets) || 1) + (dr.extra || 0);
+    dr.sets ||= [];
+    for (let i = 0; i < n; i++) { const now = (dr.sets[i] ||= {}); if (!now.wu && !String(now.kg ?? '').trim()) now.kg = fmt(nextKg(lift, i)); }
     saveDrafts(); render();
   },
   planned: (el) => {

@@ -133,6 +133,9 @@ details[open] > summary::before { content: "−"; }
 .meter { grid-column: 1 / -1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--yolk); }
 .rows select[data-ch="bal-group"] { flex: none; width: 132px; }
+.next { border-left: 3px solid var(--line); padding-left: 10px; }
+.next.up { border-color: var(--yolk); }
+.chk { color: var(--yolk); }
 .recipes { display: grid; gap: 8px; }
 .recipes + .recipes { margin-top: 18px; }
 .kcal { font-size: 18px; } .kcal b { font-size: 34px; }

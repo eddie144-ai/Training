@@ -399,6 +399,30 @@ test('a programme that has gained days gets them, unless it was edited', () => {
   const mine = { programs: { x: { ...old(), edited: true } } }; T.ensurePrograms(mine, [t]); assert.equal(mine.programs.x.days.length, 1);
 });
 
+// ---- what to lift next
+const N = await import('../js/next.js');
+test('next weight: up, stay, down, after a break, and from a best lift', () => {
+  const s = gym(); s.workouts = []; s.baselines = {}; s.bests = {};
+  const day = (date, ...sets) => s.workouts.push({ id: date, date, at: `${date}T18:00:00Z`, programId: 'x', entries: [{ name: 'Bench Press', sets: sets.map(([kg, reps, wu]) => ({ kg, reps, ...(wu ? { wu } : {}) })) }] });
+  const e = { name: 'Bench Press', sets: 3, reps: '6–8' }, go = (d = '2027-01-10', x = e) => { const n = N.nextLift(s, x, 'Bench Press', d); return n && [n.move, n.kg]; };
+  assert.equal(go(), null);
+  s.bests = { [T.historyKey(s, 'Bench Press')]: { name: 'Bench Press', sets: [{ kg: 100, reps: 3, date: '2026-12-26' }] } }; assert.deepEqual(go(), ['start', 77.5]);
+  day('2027-01-01', [40, 5, true], [60, 8], [70, 8], [70, 7]); assert.deepEqual(go(), ['same', 70]);
+  day('2027-01-04', [60, 8], [70, 8], [70, 9]); assert.deepEqual(go(), ['up', 72.5]);
+  const n = N.nextLift(s, e, 'Bench Press', '2027-01-10'); assert.deepEqual([0, 1, 2, 3].map((i) => N.nextKg(n, i)), [60, 72.5, 72.5, 72.5], 'the build-up set stays');
+  assert.deepEqual(go('2027-02-10'), ['same', 70], 'not after a long break');
+  day('2027-01-11', [72.5, 5], [72.5, 5]); assert.deepEqual(go('2027-01-15'), ['same', 72.5]);
+  day('2027-01-18', [72.5, 5], [72.5, 5]); assert.deepEqual(go('2027-01-20'), ['down', 70]);
+  day('2027-01-21', [100, 2]); assert.deepEqual(go('2027-01-22'), ['down', 87.5], 'a heavy single day turns into a working weight');
+  day('2027-01-23', [12, 8]); assert.deepEqual(go('2027-01-24'), ['up', 13], 'small steps for light weights');
+  for (const x of [{ reps: 'failure' }, { reps: '45 s' }, { reps: '12, 10, 8' }, { tech: TECHNIQUES[0].id }, { plan: [{ kg: 50, reps: '8' }, { kg: 60, reps: '8' }], reps: '8' }]) assert.equal(go('2027-01-24', { ...e, ...x }), null, JSON.stringify(x));
+  assert.deepEqual(N.repRange('15/side'), [15, 15]);
+  const p = gym(); p.workouts = []; p.programs = { x: { days: [{ exercises: [{ id: 'low', reps: '6–8' }, { id: 'high', reps: '10–12' }] }] } };
+  const did = (exId, kg, reps) => { p.workouts = [{ id: 'a', date: '2027-01-08', at: '2027-01-08T18:00:00Z', programId: 'x', entries: [{ exId, name: 'Row', sets: [{ kg, reps }] }] }]; }, ask = (reps) => { const r = N.nextLift(p, { sets: 1, reps }, 'Row', '2027-01-12'); return [r.move, r.kg]; };
+  did('low', 70, 8); assert.deepEqual(ask('10–12'), ['down', 62.5], 'a phase with more reps starts lighter'); did('high', 50, 12); assert.deepEqual(ask('6–8'), ['up', 55]);
+  did('low', 70, 5); assert.deepEqual(ask('6–8'), ['same', 70]);
+});
+
 // ---- weekly balance
 const Bal = await import('../js/balance.js');
 const week = (list, date = '2026-12-09') => ({ ...gym(), workouts: [{ id: 'b', date, at: `${date}T18:00:00.000Z`, entries: list.map(([name, n, wu = 0]) => ({ name, sets: [...Array(wu).fill({ kg: 20, reps: 10, wu: true }), ...Array(n).fill({ kg: 50, reps: 8 }), { kg: null, reps: null }] })) }] });
@@ -444,14 +468,29 @@ test('videos: a list loads without guessing, skips what is not a video, and adds
   assert.deepEqual(skipped, ['Dumbbell for sale', 'Bad']);
   assert.equal(videos[1].how, '', 'no general advice passed off as the video\'s');
   assert.equal(V.workoutText(videos[1]), 'KB Curl 4x10\nCrunches 4x10');
-  const s = gym(); assert.equal(V.addVideos(s, videos), 3);
-  s.videos[1].exercise = 'Mine'; assert.equal(V.addVideos(s, V.readVideos(JSON.stringify(rows)).videos), 0); assert.equal(s.videos[1].exercise, 'Mine');
+  const s = gym(); assert.deepEqual(V.addVideos(s, videos), { added: 3, updated: 0 });
+  s.videos[1].exercise = 'Mine'; assert.equal(V.addVideos(s, V.readVideos(JSON.stringify(rows)).videos).added, 0); assert.equal(s.videos[1].exercise, 'Mine');
   assert.ok(V.readVideos('{').error); assert.ok(V.readVideos('[]').error); assert.ok(V.readVideos('{"kind":"iron-eggs-backup"}').error);
 });
 test('videos: search, filters and order', () => {
   const { videos } = V.readVideos(JSON.stringify(rows)); videos[2].star = true;
   const ids = (o) => V.findVideos(videos, o).map((v) => v.id.slice(-1)).join('');
-  assert.deepEqual([ids({}), ids({ q: 'cable row' }), ids({ q: 'curl' }), ids({ group: 'Arms' }), ids({ kit: 'Machine' }), ids({ ready: true }), ids({ q: 'zzz' })], ['312', '1', '2', '2', '1', '12', '']);
+  assert.deepEqual([ids({}), ids({ q: 'cable row' }), ids({ q: 'curl' }), ids({ group: 'Arms' }), ids({ kit: 'Machine' }), ids({ show: 'ready' }), ids({ q: 'zzz' })], ['312', '1', '2', '2', '1', '12', '']);
+});
+const LINKED = { source_videos: [{ id: 1, url: 'https://facebook.com/reel/1000001/', creator: 'Made Up', source_type: 'multi-exercise workout', summary: 'Two moves', needs_review: true, review_reason: 'Second one unclear' }, { id: 2, url: 'https://facebook.com/reel/1000002/', summary: 'One guess', source_type: 'single-exercise' }, { id: 3, url: 'https://facebook.com/reel/1000003/', summary: 'A sure one', source_type: 'single-exercise' }, { id: 4, url: 'https://facebook.com/reel/1000009/', summary: 'Pep talk', source_type: 'motivational' }],
+  exercises: [{ slug: 'a', name: 'Cable Row', primary_muscle: 'back', equipment: ['cable machine'], how_to: 'Row.' }, { slug: 'b', name: 'Odd Curl', primary_muscle: 'biceps', equipment: [] }],
+  video_exercises: [{ source_video_id: 1, exercise_slug: 'b', order: 2, protocol: null, confidence: 'low' }, { source_video_id: 1, exercise_slug: 'a', order: 1, protocol: '8-12 reps; 5 rounds; rest 60 seconds', confidence: 'high' }, { source_video_id: 2, exercise_slug: 'b', order: 1, confidence: 'low' }, { source_video_id: 3, exercise_slug: 'a', order: 1, protocol: '3 sets', confidence: 'high' }, { source_video_id: 3, exercise_slug: 'gone', confidence: 'high' }] };
+test('videos: linked lists keep the order, never pass a guess off as a name, and keep your changes', () => {
+  const { videos: [a, b, c, d] } = V.readVideos(JSON.stringify(LINKED));
+  assert.deepEqual(a.moves.map((m) => [m.name, !!m.guess]), [['Cable Row', false], ['Odd Curl', true]]); assert.equal(V.workoutText(a), 'Cable Row 5x8-12');
+  assert.deepEqual([b.exercise, b.maybe, V.usable(b)], ['', 'Odd Curl', false]); assert.deepEqual([c.exercise, c.check, c.says], ['Cable Row', undefined, ['3 sets']]); assert.equal(d.type, 'motivational');
+  const s = gym(); V.addVideos(s, V.readVideos(JSON.stringify(rows)).videos);
+  s.videos[0].star = true; Object.assign(s.videos[1], { exercise: 'Mine', how: '', group: 'Chest' });
+  assert.deepEqual(V.addVideos(s, [a, b, c, d]), { added: 1, updated: 3 });
+  assert.ok(s.videos[0].star); assert.equal(s.videos[0].moves.length, 2); assert.deepEqual([s.videos[1].exercise, s.videos[1].group], ['Mine', 'Chest']);
+  assert.deepEqual(V.addVideos(s, V.readVideos(JSON.stringify(LINKED)).videos), { added: 0, updated: 0 });
+  V.confirmVideo(b); assert.deepEqual([b.exercise, b.check, V.usable(b)], ['Odd Curl', undefined, true]);
+  for (const [said, want] of [['4 x 25 reps; 10 seconds recovery', '4,25'], ['3-4 sets of 8-12 reps, rest 60-90 seconds; or 3-4 circuit rounds', '3,8-12'], ['6, 8 or 10 reps per movement', ','], ['Heavy; 100 reps in the demonstration', ','], ['5 sets', '5,'], ['4 x 30-second sequence', ',']]) assert.equal(Object.values(V.setsReps(said)).join(), want, said);
 });
 test('videos: links from pasted or shared text', () => {
   assert.equal(V.linkIn('Look (http://m.facebook.com/reel/123456789/?x=1#a), ok'), 'https://m.facebook.com/reel/123456789/?x=1');
