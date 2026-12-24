@@ -1,28 +1,33 @@
 // Food > Recipes: Gironda meals and Dolce-style recipes, each with what every ingredient adds, ready to log.
+import { save } from './store.js';
 import { S, card, on, onChange, onInput, render, seg, sheet, ui, $ } from './ui.js';
 import { esc, fmt, plural, round1, today } from './util.js';
 import { blockOn, dayTotals } from './blocks.js';
 import { COURSES, findRecipes, guides, recipes, split } from './recipes.js';
 import { logMeal } from './view-food.js';
 
-const PAGE = 20;
+const FEW = 3, LABEL = { Snack: 'Snacks', Main: 'Mains' };
 const NAMES = { gironda: 'Vince Gironda', dolce: 'Mike Dolce style' };
-const f = { style: '', course: '', q: '', protein: false, fits: false, show: PAGE };
-const styleNow = () => f.style || (blockOn(S().blocks, today())?.style === 'dolce' ? 'dolce' : 'gironda');
+const f = { course: '', q: '', protein: false, fits: false };
+const styleNow = () => S().settings.recipeStyle || (blockOn(S().blocks, today())?.style === 'dolce' ? 'dolce' : 'gironda');
 const date = () => ui.date || today();
 function left() {
   const s = S(), goal = blockOn(s.blocks, date())?.targets?.kcal || Number(s.settings.kcalGoal) || 0;
   return goal ? Math.round(goal - dayTotals(s.meals, date()).kcal) : 0;
 }
+const row = (r) => `<button class="alt recipe" data-act="rec-open" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="muted">${r.kcal} kcal · P ${fmt(r.p)} · C ${fmt(r.c)} · F ${fmt(r.f)}${r.mins ? ` · ${r.mins} min` : ''}</span></button>`;
+const none = '<p class="muted">Nothing matches. Try fewer filters.</p>';
+// All meals: a section each, with the first few. One meal: everything in it.
 function list() {
-  const room = left(), hits = findRecipes(recipes(), { ...f, style: styleNow(), under: f.fits && room > 0 ? room : 0 });
-  return `<p class="muted" role="status">${plural(hits.length, 'recipe')}</p><div class="recipes">${hits.slice(0, f.show).map((r) => `<button class="alt recipe" data-act="rec-open" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="muted">${r.kcal} kcal · P ${fmt(r.p)} · C ${fmt(r.c)} · F ${fmt(r.f)}${r.mins ? ` · ${r.mins} min` : ''}</span></button>`).join('') || '<p class="muted">Nothing matches. Try fewer filters.</p>'}</div>${hits.length > f.show ? '<button data-act="rec-more">Show more</button>' : ''}`;
+  const room = left(), st = styleNow(), hits = findRecipes(recipes(), { ...f, style: st, under: f.fits && room > 0 ? room : 0 });
+  if (f.course) return `<h3>${LABEL[f.course] || f.course} <span class="muted">${hits.length}</span></h3><div class="recipes">${hits.map(row).join('') || none}</div>`;
+  return COURSES[st].map((c) => [c, hits.filter((r) => r.meal === c)]).filter(([, rs]) => rs.length).map(([c, rs]) => `<section class="recipes" aria-label="${LABEL[c] || c}"><h3>${LABEL[c] || c} <span class="muted">${rs.length}</span></h3>${rs.slice(0, FEW).map(row).join('')}${rs.length > FEW ? `<button data-act="rec-course" data-v="${c}">See all ${rs.length}: ${LABEL[c] || c}</button>` : ''}</section>`).join('') || none;
 }
 export function viewRecipes() {
   const st = styleNow(), room = left();
   return `${card('Recipes', `${seg('rec-style', Object.entries(NAMES), st, 'Style')}
+      ${seg('rec-course', [['', 'All'], ...COURSES[st].map((c) => [c, LABEL[c] || c])], f.course, 'Meal')}
       <label class="field">Search<input type="search" data-in="rec-q" value="${esc(f.q)}" placeholder="chicken, eggs, oats"></label>
-      <label class="field">Meal<select data-ch="rec-course"><option value="">Any</option>${COURSES[st].map((c) => `<option ${c === f.course ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" data-ch="rec-protein" ${f.protein ? 'checked' : ''}> High protein only</label>
       ${room > 0 ? `<label class="check"><input type="checkbox" data-ch="rec-fits" ${f.fits ? 'checked' : ''}> Fits the ${room} kcal left</label>` : ''}
       <div id="rec-list">${list()}</div>`)}
@@ -48,15 +53,14 @@ function draw() {
 }
 on({
   'food-tab': (el) => { ui.food = el.dataset.v; render(); },
-  'rec-style': (el) => { Object.assign(f, { style: el.dataset.v, course: '', show: PAGE }); render(); },
-  'rec-more': () => { f.show += PAGE; redraw(); },
+  'rec-style': (el) => { S().settings.recipeStyle = el.dataset.v; f.course = ''; save(); render(); },
+  'rec-course': (el) => { f.course = el.dataset.v; render(); },
   'rec-open': (el) => { const r = recipes().find((x) => x.id === el.dataset.id); if (r) { open = { r, n: 1 }; draw(); } },
   'rec-n': (el) => { open.n = Math.max(0.5, Math.min(5, open.n + Number(el.dataset.v))); draw(); },
   'rec-log': () => { const { r, n } = open; ui.food = 'log'; logMeal({ id: r.id, kind: 'recipe', name: n === 1 ? r.name : `${r.name}, ${fmt(n)} servings`, kcal: Math.round(r.kcal * n), p: round1(r.p * n), c: round1(r.c * n), f: round1(r.f * n) }); },
 });
-onInput({ 'rec-q': (el) => { f.q = el.value; f.show = PAGE; redraw(); } });
+onInput({ 'rec-q': (el) => { f.q = el.value; redraw(); } });
 onChange({
-  'rec-course': (el) => { f.course = el.value; f.show = PAGE; redraw(); },
-  'rec-protein': (el) => { f.protein = el.checked; f.show = PAGE; redraw(); },
-  'rec-fits': (el) => { f.fits = el.checked; f.show = PAGE; redraw(); },
+  'rec-protein': (el) => { f.protein = el.checked; redraw(); },
+  'rec-fits': (el) => { f.fits = el.checked; redraw(); },
 });
