@@ -306,6 +306,16 @@ test('start fresh: the log goes, best lifts stay as the ones to beat, and the or
   const twice = R.startFresh(f, '2027-02-01', Meals);
   assert.equal(T.maximums(twice)[T.historyKey(twice, 'Barbell Squat')].bestKg, 140, 'a second reset keeps the newest best');
 });
+test('start fresh: a new weight, goal, targets and start date', () => {
+  const { you } = R.checkYou({ kg: '105,5', target: '', kcal: '2400', p: 180 });
+  assert.deepEqual(you, { kg: 105.5, target: null, kcal: 2400, p: 180 });
+  const f = R.startFresh(importLegacy(OLD(), NOW, Meals), '2026-12-26', Meals, { from: '2026-12-26', you });
+  assert.deepEqual([f.weights, f.settings.target, f.settings.kcalGoal, f.settings.proteinGoal], [[{ date: '2026-12-26', kg: 105.5 }], null, 2400, 180]);
+  assert.deepEqual([f.blocks[0].start, f.blocks[0].end, f.blocks[0].targets.kcal, f.blocks[0].targets.p], ['2026-12-26', '2027-01-22', 2400, 180]);
+  assert.ok(f.chains.filter((c) => c.type !== 'tap').every((c) => c.since === '2026-12-26'));
+  assert.deepEqual(R.startFresh(f, '2026-12-26', Meals, { from: '2026-12-26', you: { ...you, kg: null } }).weights, []);
+  for (const bad of [{ kg: '1055' }, { kg: 'x' }, { target: '7' }, { kcal: '' }, { kcal: '240' }, { p: '' }]) assert.ok(R.checkYou({ kg: '105', target: '90', kcal: '2400', p: '180', ...bad }).error, JSON.stringify(bad));
+});
 test('start fresh: day counts can go too', () => {
   const f = R.startFresh(importLegacy(OLD(), NOW, Meals), NOW, Meals, { keepDays: false });
   assert.ok(f.chains.every((c) => c.since === '2027-01-01')); assert.deepEqual(f.chainLog, {});

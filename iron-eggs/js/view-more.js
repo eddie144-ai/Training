@@ -1,12 +1,12 @@
 // First run, backups, restore and settings.
 /* global Meals, Photos, FoodAI */
 import { KEY, OLD_DRAFTS, adopt, app, follow, oldState, save, saveDrafts } from './store.js';
-import { $, S, ask, card, closeSheet, download, field, on, onChange, onSubmit, render, sheet, toast, ui } from './ui.js';
+import { $, S, ask, card, closeSheet, download, field, on, onChange, onInput, onSubmit, render, sheet, toast, ui } from './ui.js';
 import { esc, fmt, fmtDate, plural, today } from './util.js';
 import { OLD_KIND, makeBackup, readBackup } from './backup.js';
 import { LABELS, addMissing, checkImport, fresh, importLegacy, seenFrom } from './importer.js';
 import { Drive } from './drive.js';
-import { startFresh, keptBests } from './reset.js';
+import { checkYou, startFresh, keptBests } from './reset.js';
 import { Backgrounds } from './backgrounds.js';
 
 const photosAll = async () => { try { return await Photos.all(); } catch { return []; } };
@@ -120,28 +120,36 @@ onChange({
 onSubmit({ 'ai-key': (f) => { const k = String(f.get('key')).trim(); if (!k) return; if (FoodAI.getProvider() === 'gemini') FoodAI.setGeminiKey(k); else FoodAI.setKey(k); render(); toast('Key saved on this phone'); } });
 
 // ---- start fresh: a backup first, then the log is cleared and the best lifts stay
-let freshSaved = false, freshDays = true;
+let freshSaved = false, freshDays = true, you = {};
 function drawFresh() {
   const s = S(), bests = Object.values(keptBests(s)), days = s.chains.filter((c) => c.type === 'tap' && !c.archived && c.since <= today());
   sheet('Start fresh', `<p><b>Best lifts kept: ${plural(bests.length, 'exercise')}</b>, from ${plural(s.workouts.length, 'session')}. If a session is missing, add your older backup before you do this.</p>
     <details><summary>See the best lifts</summary><ul class="rows">${bests.map((b) => `<li><span>${esc(b.name)}</span><b>${fmt(b.sets[0].kg)} kg × ${fmt(b.sets[0].reps)}</b></li>`).join('')}</ul></details>
-    <p><b>Also kept:</b> your programmes, your exercises, your calorie, protein and weight targets, and background photos.</p>
-    <p><b>Cleared:</b> sessions, weigh-ins, measurements, meals, saved foods, scores, diary and Garmin entries. Gym, clean eating and the eating blocks start on ${fmtDate(today() > '2027-01-01' ? today() : '2027-01-01')}.</p>
+    <p><b>Also kept:</b> your programmes, your exercises, and background photos.</p>
+    <p><b>Cleared:</b> sessions, weigh-ins, measurements, meals, saved foods, scores, diary and Garmin entries.</p>
     ${days.length ? `<label class="check"><input type="checkbox" data-ch="fresh-days" ${freshDays ? 'checked' : ''}> Keep my day counts: ${esc(days.map((c) => c.name).join(', '))}</label>` : ''}
+    <h3>Your new starting point</h3>
+    <div class="grid2">${[['kg', 'Weight today (kg)'], ['target', 'Goal weight (kg)'], ['kcal', 'Calories a day'], ['p', 'Protein a day (g)']].map(([k, l]) => field(l, `data-in="fresh-you" data-k="${k}" inputmode="decimal" autocomplete="off"`, you[k])).join('')}</div>
+    ${field('Gym, clean eating and steak and eggs start on', `type="date" data-in="fresh-you" data-k="from" min="${today()}"`, you.from)}
     <button class="${freshSaved ? '' : 'primary'}" data-act="fresh-save">${freshSaved ? '✓ Backup saved. Save again' : '1. Save a backup of everything'}</button>
     <button class="${freshSaved ? 'primary' : ''}" data-act="fresh-go" ${freshSaved ? '' : 'disabled'}>2. Clear the log</button>
     <p class="muted">${oldState() ? 'The current app isn\'t changed, and this version stops copying from it.' : 'The backup is the only way back, so keep that file.'}</p>`);
 }
 onChange({ 'fresh-days': (el) => { freshDays = el.checked; } });
+onInput({ 'fresh-you': (el) => { you[el.dataset.k] = el.value; } });
 on({
-  fresh: () => { freshSaved = false; freshDays = true; drawFresh(); },
+  fresh: () => { const st = S().settings; freshSaved = false; freshDays = true; you = { kg: '', target: st.target ?? '', kcal: st.kcalGoal, p: st.proteinGoal, from: today() }; drawFresh(); },
   'fresh-save': async () => { download(`iron-and-eggs-2027-before-reset-${today()}.json`, await makeBackup(S(), await photosAll())); freshSaved = true; drawFresh(); },
-  'fresh-go': () => ask('Clear the log and start again? Your best lifts stay.', 'Clear the log', () => {
+  'fresh-go': () => {
+    const v = checkYou(you), from = you.from; if (v.error) { toast(v.error); return; }
+    if (!(from >= today())) { toast('Pick a start date from today on'); return; }
+    ask('Clear the log and start again? Your best lifts stay.', 'Clear the log', () => {
     const was = S(), drafts = app.drafts;
     const swap = (s, d) => { adopt(s); app.drafts = d; saveDrafts(); save(); ui.dayId = null; ui.date = null; ui.tab = 'today'; render(); window.scrollTo(0, 0); };
-    swap(startFresh(was, today(), Meals, { keepDays: freshDays, old: oldState() }), {});
+    swap(startFresh(was, today(), Meals, { keepDays: freshDays, old: oldState(), from, you: v.you }), {});
     toast('Fresh start. Your best lifts are still here.', () => swap(was, drafts));
-  }, true),
+    }, true);
+  },
 });
 
 // ---- restore. Photos go in first: if one can't be stored, the log on this phone is left as it was.
