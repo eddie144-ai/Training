@@ -134,6 +134,7 @@ details[open] > summary::before { content: "−"; }
 .meter i { display: block; height: 100%; background: var(--yolk); }
 .rows select[data-ch="bal-group"] { flex: none; width: 132px; }
 .recipes { display: grid; gap: 8px; }
+.recipes + .recipes { margin-top: 18px; }
 .kcal { font-size: 18px; } .kcal b { font-size: 34px; }
 .steps { padding-left: 22px; display: grid; gap: 8px; }
 .balance { list-style: none; display: grid; gap: 10px; }

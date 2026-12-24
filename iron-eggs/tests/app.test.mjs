@@ -296,8 +296,10 @@ test('recipes: pick a style, filter, see the breakdown, change servings and log 
   await tab(page, 'Food'); await btn(page, 'Recipes', true).click();
   await btn(page, 'Vince Gironda', true).click(); await page.locator('.recipe', { hasText: '6 eggs and 3 pork patties' }).waitFor();
   await shot(page, 'recipes');
-  await btn(page, 'Mike Dolce style', true).click(); eq(await page.locator('.recipe').count(), 20); await btn(page, 'Show more').click(); eq(await page.locator('.recipe').count(), 40);
-  await page.locator('[data-ch="rec-course"]').selectOption('Dinner'); await page.getByLabel('High protein only').check(); await page.locator('[data-in="rec-q"]').fill('chicken asparagus');
+  await btn(page, 'Mike Dolce style', true).click(); eq(await page.locator('section.recipes h3').allInnerTexts(), ['Breakfast 13', 'Lunch 19', 'Dinner 21', 'Snacks 13', 'Extras 6']); await shot(page, 'recipes-dolce');
+  await btn(page, 'See all 13: Snacks').click(); eq(await page.locator('.recipe').count(), 13);
+  await page.reload(); await tab(page, 'Food'); await btn(page, 'Recipes', true).click(); eq(await btn(page, 'Mike Dolce style', true).getAttribute('aria-pressed'), 'true', 'opens on the one you last picked');
+  await btn(page, 'Dinner', true).click(); eq(await page.locator('.recipe').count(), 21); await page.getByLabel('High protein only').check(); await page.locator('[data-in="rec-q"]').fill('chicken asparagus');
   await page.locator('.recipe', { hasText: 'Stir Fry' }).first().click();
   const kcal = async () => Number((await page.locator('.kcal b').innerText())), one = await kcal();
   assert(one > 300 && one < 400, one); eq(await page.locator('#sheet-wrap .balance li').count(), 3); await shot(page, 'sheet-recipe');
