@@ -136,6 +136,7 @@ details[open] > summary::before { content: "−"; }
 .next { border-left: 3px solid var(--line); padding-left: 10px; }
 .next.up { border-color: var(--yolk); }
 .chk { color: var(--yolk); }
+.note button { background: var(--bg); width: 100%; margin-top: 8px; }
 .recipes { display: grid; gap: 8px; }
 .recipes + .recipes { margin-top: 18px; }
 .kcal { font-size: 18px; } .kcal b { font-size: 34px; }
