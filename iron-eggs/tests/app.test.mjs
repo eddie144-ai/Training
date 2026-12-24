@@ -262,6 +262,23 @@ test('a new workout from a photo or typed text is checked, saved, logged, rename
   eq(errors, []); await ctx.close();
 });
 
+test('recipes: pick a style, filter, see the breakdown, change servings and log it', async () => {
+  const { ctx, page, errors } = await moved();
+  await tab(page, 'Food'); await btn(page, 'Recipes', true).click();
+  await btn(page, 'Vince Gironda', true).click(); await page.locator('.recipe', { hasText: '6 eggs and 3 pork patties' }).waitFor();
+  await shot(page, 'recipes');
+  await btn(page, 'Mike Dolce style', true).click(); eq(await page.locator('.recipe').count(), 20); await btn(page, 'Show more').click(); eq(await page.locator('.recipe').count(), 40);
+  await page.locator('[data-ch="rec-course"]').selectOption('Dinner'); await page.getByLabel('High protein only').check(); await page.locator('[data-in="rec-q"]').fill('chicken asparagus');
+  await page.locator('.recipe', { hasText: 'Stir Fry' }).first().click();
+  const kcal = async () => Number((await page.locator('.kcal b').innerText())), one = await kcal();
+  assert(one > 300 && one < 400, one); eq(await page.locator('#sheet-wrap .balance li').count(), 3); await shot(page, 'sheet-recipe');
+  await btn(page, 'More servings').click(); assert(Math.abs((await kcal()) - one * 1.5) <= 1);
+  const before = (await state(page)).meals.length; await btn(page, 'Add to the log').click();
+  const s = await state(page), m = s.meals.at(-1); eq(s.meals.length, before + 1); assert(/1\.5 servings$/.test(m.name) && Math.abs(m.kcal - one * 1.5) <= 1, JSON.stringify(m));
+  await page.getByText(m.name).first().waitFor();
+  eq(errors, []); await ctx.close();
+});
+
 test('weekly balance shows sets against the plan, takes a correction, and warns on Today', async () => {
   const data = seed(), sets = (n) => Array(n).fill({ kg: 40, reps: 8 });
   data.workouts[2].entries = [{ name: 'Curl', tech: '', sets: sets(14) }, { name: 'Leg press', tech: '', sets: sets(9) }, { name: 'Mystery move', tech: '', sets: sets(3) }];

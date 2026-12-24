@@ -12,7 +12,15 @@ const typed = (x) => !!x && ['kg', 'reps', 'hold'].some((k) => String(x[k] ?? ''
 
 export function ensurePrograms(s, templates) {
   for (const t of templates) {
-    if (s.programs[t.id]) continue;
+    const had = s.programs[t.id];
+    if (had) {
+      // A programme that has gained days since it was copied gets them, unless you've changed it yourself.
+      if (t.version > (had.version || 1) && !had.edited && had.days.length < t.days.length) {
+        had.days.push(...t.days.slice(had.days.length).map((d, i) => { const n = had.days.length + i; return { ...clone(d), id: `${t.id}-d${n}`, exercises: d.exercises.map((e, j) => ({ ...e, id: `${t.id}-d${n}-e${j}` })) }; }));
+        had.version = t.version; had.about = t.about;
+      }
+      continue;
+    }
     const p = clone(t);
     p.days = p.days.map((d, i) => ({ ...d, id: `${t.id}-d${i}`, exercises: d.exercises.map((e, j) => ({ ...e, id: `${t.id}-d${i}-e${j}` })) }));
     p.template = t.id;
