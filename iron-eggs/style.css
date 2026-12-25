@@ -138,6 +138,11 @@ details[open] > summary::before { content: "−"; }
 .chk { color: var(--yolk); }
 .note button { background: var(--bg); width: 100%; margin-top: 8px; }
 .recipes { display: grid; gap: 8px; }
+.dayplan { list-style: none; display: grid; gap: 8px; }
+.dayplan li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.dayplan .line { padding: 0; }
+.dayplan .acts { display: grid; gap: 6px; }
+.dayplan .done .line { opacity: 0.6; }
 .recipes + .recipes { margin-top: 18px; }
 .kcal { font-size: 18px; } .kcal b { font-size: 34px; }
 .steps { padding-left: 22px; display: grid; gap: 8px; }

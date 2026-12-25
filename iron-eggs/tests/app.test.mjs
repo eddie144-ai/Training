@@ -340,6 +340,24 @@ test('recipes: pick a style, filter, see the breakdown, change servings and log 
   eq(errors, []); await ctx.close();
 });
 
+test('day plan: make one, swap, eat, undo by deleting, and see it on Today', async () => {
+  const { ctx, page, errors } = await moved({ time: '2027-01-02T12:00:00' }), plan = async (d = '2027-01-02') => (await state(page)).dayPlans[d];
+  await tab(page, 'Food'); await btn(page, 'Plan', true).click(); await btn(page, '4 meals').click(); await btn(page, 'Plan my day').click();
+  const rows = page.locator('.dayplan li'); eq(await rows.count(), 4); await shot(page, 'day');
+  await page.getByText('What you need').click(); assert(await page.locator('details[open] .rows li').count() > 3);
+  const was = await plan(); await btn(page, 'Swap').first().click(); await shot(page, 'sheet-day-swap'); await page.locator('[data-act="day-pick"]').first().click();
+  const now = await plan(); assert(now.meals[0].recipe !== was.meals[0].recipe); eq(now.meals.slice(1), was.meals.slice(1)); await btn(page, 'Undo').click(); eq(await plan(), was);
+  await rows.first().locator('.line').click(); const k = was.meals[0].k; await btn(page, k >= 2 ? 'Fewer servings' : 'More servings').click(); await btn(page, 'Close').click(); assert((await plan()).meals[0].k !== k, 'a changed portion is kept');
+  await btn(page, 'Ate it').first().click(); let s = await state(page); eq([s.meals.at(-1).date, s.meals.at(-1).planId], ['2027-01-02', was.meals[0].id]); eq(await page.getByText('Eaten ✓').count(), 1);
+  await btn(page, 'Change the rest').click(); eq((await plan()).meals[0].id, was.meals[0].id); eq(await rows.count(), 4);
+  await tab(page, 'Today'); eq(await page.locator('.dayplan li').count(), 3); await shot(page, 'day-today'); await btn(page, 'Ate it').first().click(); eq(await page.locator('.dayplan li').count(), 2);
+  await tab(page, 'Food'); await btn(page, 'Log', true).click(); await page.locator('[data-act="meal-open"]').first().click(); await btn(page, 'Delete', true).click(); await tab(page, 'Today'); eq(await page.locator('.dayplan li').count(), 3, 'back on the plan');
+  await tab(page, 'Food'); await btn(page, 'Plan', true).click(); await btn(page, 'Tomorrow').click(); await btn(page, 'Mike Dolce style', true).click(); await btn(page, '5 meals').click(); await btn(page, 'Plan my day').click();
+  eq((await plan('2027-01-03')).meals.length, 5); eq(await btn(page, 'Ate it').count(), 0, 'not yet'); await page.setViewportSize({ width: 340, height: 844 }); await shot(page, 'day-dolce');
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits a narrow phone');
+  eq(errors, []); await ctx.close();
+});
+
 test('weekly balance shows sets against the plan, takes a correction, and warns on Today', async () => {
   const data = seed(), sets = (n) => Array(n).fill({ kg: 40, reps: 8 });
   data.workouts[2].entries = [{ name: 'Curl', tech: '', sets: sets(14) }, { name: 'Leg press', tech: '', sets: sets(9) }, { name: 'Mystery move', tech: '', sets: sets(3) }];

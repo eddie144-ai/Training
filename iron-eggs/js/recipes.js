@@ -22,7 +22,7 @@ export function lineOf(id, amount) {
   const x = food(id);
   if (!x) throw new Error(`No food called ${id}`);
   const k = amount / (UNIT[id] || 100);
-  return { name: x.name, amount: UNIT[id] ? `${amount}` : id === 'egg' ? `${round1(amount / 50)}` : `${amount} g`, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k };
+  return { id, n: amount, name: x.name, amount: UNIT[id] ? `${amount}` : id === 'egg' ? `${round1(amount / 50)}` : `${amount} g`, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k };
 }
 function build({ parts, serves = 1, ...r }) {
   const lines = parts.map(([id, n]) => lineOf(id, n)), per = (k) => lines.reduce((a, l) => a + l[k], 0) / serves;

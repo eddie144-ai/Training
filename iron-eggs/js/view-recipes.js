@@ -36,15 +36,16 @@ export function viewRecipes() {
 const redraw = () => { const el = $('rec-list'); if (el) el.innerHTML = list(); };
 
 // ---- one recipe
-let open = null; // { r, n }
+let open = null; // { r, n, plan }, plan being the planned meal it was opened from
+export function openRecipe(id, n = 1, plan = null) { const r = recipes().find((x) => x.id === id); if (r) { open = { r, n, plan }; draw(); } }
 function draw() {
-  const { r, n } = open, s = split(r), x = (v) => fmt(round1(v * n));
+  const { r, n, plan } = open, s = split(r), x = (v) => fmt(round1(v * n));
   sheet(r.name, `<p class="muted">${NAMES[r.style]} · ${r.meal}${r.mins ? ` · ${r.mins} min` : ''}${r.serves > 1 ? ` · makes ${r.serves}` : ''}</p>
-    <div class="stepper"><span>Servings</span><button class="icon" data-act="rec-n" data-v="-0.5" aria-label="Fewer servings" ${n <= 0.5 ? 'disabled' : ''}>−</button><b>${fmt(n)}</b><button class="icon" data-act="rec-n" data-v="0.5" aria-label="More servings" ${n >= 5 ? 'disabled' : ''}>+</button></div>
+    ${plan?.done ? `<p>You ate ${plural(n, 'serving')}.</p>` : `<div class="stepper"><span>Servings</span><button class="icon" data-act="rec-n" data-v="-0.5" aria-label="Fewer servings" ${n <= 0.5 ? 'disabled' : ''}>−</button><b>${fmt(n)}</b><button class="icon" data-act="rec-n" data-v="0.5" aria-label="More servings" ${n >= 5 ? 'disabled' : ''}>+</button></div>`}
     <p class="kcal"><b>${Math.round(r.kcal * n)}</b> kcal</p>
     <ul class="balance">${[['Protein', 'p'], ['Carbs', 'c'], ['Fat', 'f']].map(([t, k]) => `<li><span>${t}</span><span class="bar" aria-hidden="true"><i style="width:${s[k]}%"></i></span><span><b>${x(r[k])} g</b> <span class="muted">${s[k]}%</span></span></li>`).join('')}</ul>
     <p class="muted">The bars are each one's share of the calories.</p>
-    <button class="primary" data-act="rec-log">Add to the log</button>
+    ${plan?.done || plan?.future ? '' : `<button class="primary" data-act="rec-log">${plan ? 'Ate it' : 'Add to the log'}</button>`}
     ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
     <h3>Ingredients${r.serves > 1 ? `, for all ${r.serves} servings` : ''}</h3>
     <ul class="rows">${r.lines.map((l) => `<li><span class="grow">${esc(l.amount)} ${esc(/^\d/.test(l.amount) && l.name === 'Whole egg' ? (l.amount === '1' ? 'egg' : 'eggs') : l.name.toLowerCase())}</span><span class="muted">${Math.round(l.kcal)} kcal</span></li>`).join('')}</ul>
@@ -55,9 +56,9 @@ on({
   'food-tab': (el) => { ui.food = el.dataset.v; render(); },
   'rec-style': (el) => { S().settings.recipeStyle = el.dataset.v; f.course = ''; save(); render(); },
   'rec-course': (el) => { f.course = el.dataset.v; render(); },
-  'rec-open': (el) => { const r = recipes().find((x) => x.id === el.dataset.id); if (r) { open = { r, n: 1 }; draw(); } },
-  'rec-n': (el) => { open.n = Math.max(0.5, Math.min(5, open.n + Number(el.dataset.v))); draw(); },
-  'rec-log': () => { const { r, n } = open; ui.food = 'log'; logMeal({ id: r.id, kind: 'recipe', name: n === 1 ? r.name : `${r.name}, ${fmt(n)} servings`, kcal: Math.round(r.kcal * n), p: round1(r.p * n), c: round1(r.c * n), f: round1(r.f * n) }); },
+  'rec-open': (el) => openRecipe(el.dataset.id),
+  'rec-n': (el) => { open.n = Math.max(0.5, Math.min(5, open.n + Number(el.dataset.v))); open.plan?.set(open.n); draw(); },
+  'rec-log': () => { const { r, n, plan } = open; if (plan) { plan.eat(); return; } ui.food = 'log'; logMeal({ id: r.id, kind: 'recipe', name: n === 1 ? r.name : `${r.name}, ${fmt(n)} servings`, kcal: Math.round(r.kcal * n), p: round1(r.p * n), c: round1(r.c * n), f: round1(r.f * n) }); },
 });
 onInput({ 'rec-q': (el) => { f.q = el.value; redraw(); } });
 onChange({

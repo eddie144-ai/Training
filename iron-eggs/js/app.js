@@ -10,11 +10,12 @@ import { tick, viewTrain } from './view-train.js';
 import './view-custom.js';
 import { takeShared } from './view-videos.js';
 import { viewFoodLog } from './view-food.js';
+import { viewDay } from './view-day.js';
 import { viewRecipes } from './view-recipes.js';
 import { afterBody, viewBody } from './view-body.js';
 import { backupBar, paintDrive, viewFirst, viewMore } from './view-more.js';
 
-const viewFood = () => `${seg('food-tab', [['log', 'Log'], ['recipes', 'Recipes']], ui.food, 'Food')}${ui.food === 'recipes' ? viewRecipes() : viewFoodLog()}`;
+const viewFood = () => `${seg('food-tab', [['log', 'Log'], ['plan', 'Plan'], ['recipes', 'Recipes']], ui.food, 'Food')}${ui.food === 'recipes' ? viewRecipes() : ui.food === 'plan' ? viewDay() : viewFoodLog()}`;
 const TABS = [['today', 'Today', viewToday], ['train', 'Train', viewTrain], ['food', 'Food', viewFood], ['body', 'Body', viewBody], ['more', 'More', viewMore]];
 let shown = '', drawnOn = '';
 setPainter(() => {

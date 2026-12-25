@@ -399,6 +399,34 @@ test('a programme that has gained days gets them, unless it was edited', () => {
   const mine = { programs: { x: { ...old(), edited: true } } }; T.ensurePrograms(mine, [t]); assert.equal(mine.programs.x.days.length, 1);
 });
 
+// ---- a day of eating
+const { addMissing } = await import('../js/importer.js');
+const Day = await import('../js/day.js');
+test('day plan: lands on the calories and protein, for every style and number of meals', () => {
+  const all = Rec.recipes(), on = '2027-01-05';
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const targets of [{ kcal: 1900, p: 170 }, { kcal: 2400, p: 180 }, { kcal: 3000, p: 200 }]) for (const style of ['gironda', 'dolce']) for (const n of Day.COUNTS[style]) {
+    const s = normalise({}); s.dayPlans[on] = Day.planDay(s, on, { style, n, targets, all, rnd });
+    const t = Day.planTotals(s, on, all), ids = s.dayPlans[on].meals.map((m) => m.recipe), what = `${style} ${n} ${targets.kcal}: ${t.kcal} kcal ${t.p} g`;
+    assert.ok(Math.abs(t.kcal - targets.kcal) <= targets.kcal * 0.05 && t.p >= targets.p * 0.93, what); assert.equal(new Set(ids).size, n, what); assert.ok(!ids.includes('g-shake'), 'no raw eggs unasked');
+  }
+  assert.deepEqual(Day.slotsFor('gironda', 3, true), ['Main', 'Light', 'Carb day']);
+});
+test('day plan: works around what is eaten, swaps, and lists what to buy', () => {
+  const all = Rec.recipes(), on = '2027-01-05', targets = { kcal: 2400, p: 180 }, o = { style: 'dolce', n: 4, targets, all, rnd: () => 0.4 }, s = normalise({}), byId = (id) => all.find((r) => r.id === id);
+  s.dayPlans[on] = Day.planDay(s, on, o); const [first, ...rest] = s.dayPlans[on].meals, r = byId(first.recipe);
+  s.meals = [{ id: 'a', date: on, planId: first.id, ref: r.id, kcal: r.kcal * first.k, p: r.p * first.k, c: 0, f: 0 }, { id: 'b', date: on, kcal: 500, p: 10, c: 60, f: 20 }];
+  s.dayPlans[on] = Day.planDay(s, on, o);
+  assert.equal(s.dayPlans[on].meals[0], first, 'an eaten meal stays'); assert.equal(s.dayPlans[on].meals.length, 3); assert.ok(!s.dayPlans[on].meals.slice(1).some((m) => rest.includes(m)));
+  assert.ok(Math.abs(Day.planTotals(s, on, all).kcal - 2400) < 130);
+  const m = s.dayPlans[on].meals[1], opts = Day.swaps(s, on, m.id, { targets, all });
+  assert.ok(opts.length > 5 && opts.every((x) => x.r.meal === byId(m.recipe).meal && x.r.id !== m.recipe) && opts[0].off <= opts.at(-1).off);
+  s.meals.push({ id: 'c', date: on, kcal: 2000, p: 0, c: 0, f: 0 }); assert.equal(Day.planDay(s, on, o), null, 'nothing left to plan');
+  const buy = { meals: [], dayPlans: { [on]: { style: 'gironda', n: 2, meals: [{ id: 'x', recipe: 'gironda2', k: 1.5 }, { id: 'y', recipe: 'g-lamb', k: 1 }, { id: 'z', recipe: 'gone', k: 1 }] } } };
+  assert.deepEqual(Day.shopping(buy, on, all).map((x) => x.amount).sort(), ['12', '200 g', '375 g']);
+  assert.deepEqual(addMissing(normalise({}), { ...normalise({}), dayPlans: buy.dayPlans }).state.dayPlans, buy.dayPlans);
+});
+
 // ---- what to lift next
 const N = await import('../js/next.js');
 test('next weight: up, stay, down, after a break, and from a best lift', () => {
@@ -454,7 +482,6 @@ test('balance: warns about too many arms or too little of a big muscle, and not 
 
 // ---- saved videos
 const V = await import('../js/videos.js');
-const { addMissing } = await import('../js/importer.js');
 const rows = [
   { name: 'Cable Row', status: 'identified', primary_muscle: 'back', equipment: ['cable rope / smith'], how_to_perform: 'Pull.', protocol_from_description: [], listed_movements: [], source_url: 'https://facebook.com/reel/1000001/', source_title: 'Rows!' },
   { name: 'Arm Workout (see source video)', status: 'partially identified', primary_muscle: 'arms (biceps/triceps)', equipment: ['varies'], how_to_perform: 'General.', protocol_from_description: ['10 reps', '4 sets'], listed_movements: ['1. KB Curl', '2. Crunches: slow', 'biceps', 'Sit tall'], source_url: 'https://facebook.com/reel/1000002/', source_title: 'Arms' },
