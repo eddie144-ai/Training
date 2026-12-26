@@ -41,6 +41,15 @@ calories and protein you've set, around anything already logged. Meals from the 
 comes up once a week at most. **Ate it** logs a meal with its `planId`; deleting that meal puts it back on the plan. Plans
 are kept in `dayPlans`.
 
+**Calories from your own numbers:** **Body → What you really burn** (`js/burn.js`) works out maintenance from three weeks of
+weigh-ins and food, leaving out the first week, and offers a new target of at most 200 kcal either way, every two weeks at most.
+
+**Evening out the programme:** **Train → History** offers to swap extra arm lifts for back lifts (`evenOut` in `js/balance.js`)
+when the programme plans over 1.3 times as many arm sets as back sets. Nothing changes until it's accepted.
+
+**The old app is view only** on a phone that holds this version's data (`LOOK` in `gym-fuel/app.js`). A button there turns
+logging back on.
+
 **What to lift next:** each exercise on the log gets a weight from its last sessions (`js/next.js`). Every set at the
 heaviest weight reaching the top of the rep range moves it up 2.5 kg (1 kg under 20 kg). Missing the bottom twice running,
 or by a third, brings it down. When the programme moves to a new rep range, the weight is converted to match. With no sessions it starts a little under the best lift. Reps with no range, special
@@ -81,7 +90,7 @@ Photos stay in the browser database `gymfuel-photos`, shared with the current ap
 design. There is no client secret; access tokens stay in memory, and photo AI keys are kept out of the data and backups.
 
 ## Still only in the current app
-Diary and YouTube, Garmin, the fasting timer, gyms, tempo, the nutrition-label reader, recipe methods, adaptive calories,
+Diary and YouTube, Garmin, the fasting timer, gyms, tempo, the nutrition-label reader, recipe methods,
 share cards and Coach Mike. Their data is imported and kept.
 
 ## Tests

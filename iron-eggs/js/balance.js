@@ -1,7 +1,7 @@
 // Which muscles a week trained: hard sets by muscle group, and a warning when it leans too far one way.
 // An exercise counts once, for the group it mainly trains. No page code in here.
 /* global Library */
-import { addDays, weekStart } from './util.js';
+import { addDays, uid, weekStart } from './util.js';
 
 export const MUSCLE_GROUPS = ['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core'];
 const OF = { chest: 'Chest', lats: 'Back', 'middle back': 'Back', 'lower back': 'Back', traps: 'Back', shoulders: 'Shoulders', quadriceps: 'Legs', hamstrings: 'Legs', glutes: 'Legs', calves: 'Legs', abductors: 'Legs', adductors: 'Legs', biceps: 'Arms', triceps: 'Arms', forearms: 'Arms', abdominals: 'Core' };
@@ -54,6 +54,21 @@ export function countedIn(s, date) {
   }
   const at = (x) => MUSCLE_GROUPS.indexOf(x.group);
   return [...out.values()].sort((a, b) => at(a) - at(b) || b.sets - a.sets);
+}
+
+// Evens out a programme that is heavy on arms and short on back: on a back day with three or more arm lifts, all but the
+// first two become back lifts with the same sets and reps. Returns { days, changes: [{ day, from, to }] }.
+const BACK_LIFTS = ['Wide-Grip Lat Pulldown', 'Seated Cable Rows', 'One-Arm Dumbbell Row', 'Underhand Cable Pulldowns'];
+export function evenOut(s, days) {
+  const changes = [], out = days.map((d) => {
+    const of = (e) => groupFor(s, e.name), arms = d.exercises.filter((e) => of(e) === 'Arms'), back = d.exercises.filter((e) => of(e) === 'Back');
+    if (back.length < 2 || arms.length < 3) return d;
+    const have = new Set(d.exercises.map((e) => Library.exKey(e.name))), free = BACK_LIFTS.filter((n) => !have.has(Library.exKey(n))), going = arms.slice(2).slice(0, free.length);
+    const added = going.map((e, i) => { changes.push({ day: d.name, from: e.name, to: free[i] }); return { id: uid(), name: free[i], libId: '', sets: Number(e.sets) || 3, reps: e.reps, note: '', ss: false, tech: '' }; });
+    const list = d.exercises.filter((e) => !going.includes(e)), at = list.findLastIndex((e) => of(e) === 'Back') + 1;
+    return { ...d, exercises: [...list.slice(0, at), ...added, ...list.slice(at)] };
+  });
+  return { days: out, changes };
 }
 
 const ARM_LIMIT = 0.4, LOW = 6;

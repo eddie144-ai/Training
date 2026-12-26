@@ -3,7 +3,7 @@
 const VERSION = 'ironeggs-v2.7';
 const OLD = '../gym-fuel/';
 const FILES = ['./', './index.html', './style.css', './manifest.json',
-  ...['app', 'backgrounds', 'backup', 'balance', 'blocks', 'chains', 'charts', 'custom', 'day', 'drive', 'importer', 'next', 'plan', 'recipes', 'reset', 'store', 'talk', 'training', 'ui', 'util', 'videos', 'view-balance', 'view-body', 'view-custom', 'view-day', 'view-food', 'view-more', 'view-plan', 'view-recipes', 'view-today', 'view-train', 'view-videos'].map((f) => `./js/${f}.js`),
+  ...['app', 'backgrounds', 'backup', 'balance', 'blocks', 'burn', 'chains', 'charts', 'custom', 'day', 'drive', 'importer', 'next', 'plan', 'recipes', 'reset', 'store', 'talk', 'training', 'ui', 'util', 'videos', 'view-balance', 'view-body', 'view-burn', 'view-custom', 'view-day', 'view-food', 'view-more', 'view-plan', 'view-recipes', 'view-today', 'view-train', 'view-videos'].map((f) => `./js/${f}.js`),
   ...['data.js', 'session.js', 'cut.js', 'library.js', 'meals.js', 'photos.js', 'scan.js', 'foodai.js', 'exercises.json', 'icons/logo.jpg', 'icons/logo-mark.png', 'icons/icon-192.png'].map((f) => OLD + f)];
 const VENDOR = 'ironeggs-vendor';
 // The background photos: kept once and reused between versions, so a changed photo needs a new file name.

@@ -4,6 +4,7 @@ import { app, save } from './store.js';
 import { makeBackup } from './backup.js';
 import { $, S, ask, card, download, field, meter, on, onChange, onInput, onSubmit, render, sheet, toast } from './ui.js';
 import { addDays, avg, daysBetween, esc, fmt, fmtDate, num, round1, shortDate, plural, signed, today } from './util.js';
+import { burnCard } from './view-burn.js';
 import { STYLES, blockReview, sortBlocks } from './blocks.js';
 import { bindTrend, trendCharts } from './charts.js';
 
@@ -125,6 +126,7 @@ export function viewBody() {
   const reviews = sortBlocks(s.blocks).filter((b) => b.start <= d).reverse();
   return `${weightCard()}
   ${card('Weight and waist', trendCharts(s, d), 'last 12 weeks')}
+  ${burnCard()}
   ${card('Measurements', `<form data-form="measure" class="form">
       ${field('Waist at the navel (cm)', 'name="waist" inputmode="decimal" autocomplete="off"' + (lastW ? ` placeholder="${fmt(lastW.waist)}"` : ''))}
       <details><summary>Chest, arms, thighs, hips, neck</summary><div class="grid3">${OTHER.map((m) => field(m[0].toUpperCase() + m.slice(1), `name="${m}" inputmode="decimal" autocomplete="off"`)).join('')}</div></details>
