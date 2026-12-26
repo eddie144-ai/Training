@@ -200,6 +200,17 @@ test('each screen has its own background photo: they stay on the phone, survive 
   eq(errors, []); await ctx.close();
 });
 
+test('clearing weigh-ins saves a backup, touches nothing else, can be undone, and starts again', async () => {
+  const { ctx, page, errors } = await moved({ time: '2026-12-26T09:00:00' }), was = await state(page);
+  const clear = async () => { await tab(page, 'Body'); await page.getByText(/^Weigh-ins \(/).click(); await btn(page, 'Clear all weigh-ins').click(); const [dl] = await Promise.all([page.waitForEvent('download'), btn(page, 'Save a backup and clear').click()]); await page.getByText('Weigh-ins cleared').waitFor(); return JSON.parse(fs.readFileSync(await dl.path(), 'utf8')); };
+  assert(was.weights.length > 40); eq((await clear()).state.weights, was.weights, 'the backup has them'); eq((await state(page)).weights, []);
+  await btn(page, 'Undo').click(); eq((await state(page)).weights, was.weights); await clear();
+  await page.clock.setFixedTime(new Date('2027-01-01T08:00:00Z')); await page.reload(); const now = await state(page);
+  for (const k of ['weights', 'workouts', 'meals', 'measurements']) eq(now[k], k === 'weights' ? [] : was[k], k);
+  eq(await page.locator('#kg').getAttribute('placeholder'), 'kg'); await page.locator('#kg').fill('108'); eq((await state(page)).weights, [{ date: '2027-01-01', kg: 108 }]);
+  eq(errors, []); await ctx.close();
+});
+
 test('start fresh needs a backup, keeps the best lifts, survives a reload and can be undone', async () => {
   const { ctx, page, errors } = await moved({ time: '2026-12-24T19:00:00' });
   const before = await state(page);
