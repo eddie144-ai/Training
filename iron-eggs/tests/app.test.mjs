@@ -115,6 +115,11 @@ test('history from the real current app imports cleanly, after a backup, and sta
   await page.locator('details.session summary').first().click();
   assert(await page.getByText('65 kg × 8, 65 kg × 7').isVisible(), 'the sets show');
   await page.goto(OLD);
+  await page.getByText('for looking only').waitFor(); await shot(page, 'old-look');
+  await page.locator('nav').getByRole('button', { name: 'Fuel' }).click(); await page.locator('[data-act="preset-log"]').first().click(); await page.getByText('Nothing here was saved').waitFor();
+  await page.locator('nav').getByRole('button', { name: 'Body' }).click(); await page.locator('#weight-form [name="kg"]').fill('80'); await btn(page, 'Save weigh-in').click();
+  eq(await page.evaluate(() => localStorage.getItem('gymfuel.v1')), old, 'looking changes nothing');
+  await btn(page, 'Log here again').click(); await btn(page, 'Log here again').last().click(); await page.waitForFunction(() => document.getElementById('look-bar')?.hidden);
   await page.locator('nav').getByRole('button', { name: 'Fuel' }).click();
   await page.locator('[data-act="preset-log"]').first().click();
   const n = await page.evaluate(() => JSON.parse(localStorage.getItem('gymfuel.v1')).meals.length);
@@ -197,6 +202,34 @@ test('each screen has its own background photo: they stay on the phone, survive 
   for (let n = 15; n > 0; n--) { await page.locator('.pics button').first().click(); await btn(page, 'Remove', true).click(); await page.waitForFunction((k) => document.querySelectorAll('.pics button').length === k, n - 1); }
   eq(await page.locator('#backdrop img').count(), 0, 'back to the plain background');
   await btn(page, 'Put the app\'s photos back').click(); await page.waitForFunction(() => document.querySelectorAll('.pics button').length === 12);
+  eq(errors, []); await ctx.close();
+});
+
+test('clearing weigh-ins saves a backup, touches nothing else, can be undone, and starts again', async () => {
+  const { ctx, page, errors } = await moved({ time: '2026-12-26T09:00:00' }), was = await state(page);
+  const clear = async () => { await tab(page, 'Body'); await page.getByText(/^Weigh-ins \(/).click(); await btn(page, 'Clear all weigh-ins').click(); const [dl] = await Promise.all([page.waitForEvent('download'), btn(page, 'Save a backup and clear').click()]); await page.getByText('Weigh-ins cleared').waitFor(); return JSON.parse(fs.readFileSync(await dl.path(), 'utf8')); };
+  assert(was.weights.length > 40); eq((await clear()).state.weights, was.weights, 'the backup has them'); eq((await state(page)).weights, []);
+  await btn(page, 'Undo').click(); eq((await state(page)).weights, was.weights); await clear();
+  await page.clock.setFixedTime(new Date('2027-01-01T08:00:00Z')); await page.reload(); const now = await state(page);
+  for (const k of ['weights', 'workouts', 'meals', 'measurements']) eq(now[k], k === 'weights' ? [] : was[k], k);
+  eq(await page.locator('#kg').getAttribute('placeholder'), 'kg'); await page.locator('#kg').fill('108'); eq((await state(page)).weights, [{ date: '2027-01-01', kg: 108 }]);
+  eq(errors, []); await ctx.close();
+});
+
+test('programme short on back: shows the swaps, makes them, and undoes them', async () => {
+  const { ctx, page, errors } = await moved(), names = async () => (await state(page)).programs.my4week.days[3].exercises.map((e) => e.name), was = await names();
+  await tab(page, 'Train'); await btn(page, 'History').click(); await page.getByText('Your programme is short on back').waitFor(); await shot(page, 'even'); await btn(page, 'See the changes').click(); await shot(page, 'sheet-even');
+  eq(await names(), was); await btn(page, 'Make these changes').click(); assert((await names()).includes('Wide-Grip Lat Pulldown')); eq(await page.getByText('Your programme is short on back').count(), 0);
+  await btn(page, 'Undo').click(); eq(await names(), was); await btn(page, 'Leave it').click(); await page.reload(); await tab(page, 'Train'); await btn(page, 'History').click(); eq(await page.getByText('Your programme is short on back').count(), 0);
+  eq(errors, []); await ctx.close();
+});
+
+test('real burn: offers a new target on Today, applies it to the block, and waits', async () => {
+  const data = seed(); data.settings.kcalGoal = 2400; data.weights = data.weights.map((w) => ({ ...w, kg: 92 })); data.meals = Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, date: day(i), at: `${day(i)}T09:00:00.000Z`, name: 'All day', kcal: 2400, p: 180, c: 100, f: 100, servings: 1 }));
+  const { ctx, page, errors } = await moved({ data }); await page.getByText('Time to adjust your calories').waitFor(); await shot(page, 'burn');
+  await btn(page, 'Use 2200 kcal').click(); let s = await state(page); eq([s.settings.kcalGoal, s.blocks[0].targets.kcal], [2200, 2200]);
+  await btn(page, 'Undo').click(); s = await state(page); eq([s.settings.kcalGoal, s.blocks[0].targets.kcal], [2400, 2400]);
+  await tab(page, 'Body'); await btn(page, 'Use 2200 kcal').click(); await page.getByText('next check is in 14 days').waitFor(); await shot(page, 'burn-body'); await tab(page, 'Today'); eq(await page.getByText('Time to adjust your calories').count(), 0);
   eq(errors, []); await ctx.close();
 });
 

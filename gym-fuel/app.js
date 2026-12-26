@@ -222,6 +222,16 @@ function normalise(s) {
   return out;
 }
 
+// Once this phone holds Iron & Eggs 2027 data, this app is for looking only, so nothing gets logged in two places. Nothing
+// here is saved, sent to Drive or deleted while it's on. "Log here again" turns it off (LOG_HERE).
+const LOG_HERE = 'gymfuel.logHere';
+const LOOK = (() => { try { return !!localStorage.getItem('ironeggs.v2') && localStorage.getItem(LOG_HERE) !== '1'; } catch { return false; } })();
+if (LOOK) {
+  const no = () => Promise.reject(new Error('Looking only')), ok = () => Promise.resolve(0), off = () => {};
+  Object.assign(Photos, { add: no, addThumb: no, remove: ok, clear: ok, clearThumbs: ok, importFrom: ok });
+  Object.assign(Diary, { put: no, remove: ok, clear: ok });
+  if (typeof Drive !== 'undefined') Object.assign(Drive, { start: off, baseline: off, afterSave: off, onVisible: off, enable: no, uploadNow: no, reconnect: no });
+}
 let storageOk = true;
 let lastRaw = null; // the stored data as this window last read or wrote it, to spot a change made by another app
 function load() {
@@ -241,6 +251,7 @@ function load() {
 let S = load();
 try { if (typeof Drive !== 'undefined') Drive.baseline(S); } catch { /* auto-backup must not stop the app */ }
 function save() {
+  if (LOOK) return;
   try { seedChains(S); if (!Array.isArray(S.mealPresets)) S.mealPresets = DEFAULT_PRESETS.map((p) => ({ ...p })); } catch { /* seeding must not stop a save */ }
   try { const raw = JSON.stringify(S); localStorage.setItem(STORE_KEY, raw); lastRaw = raw; storageOk = true; } catch { storageOk = false; }
   try { if (typeof Drive !== 'undefined') Drive.afterSave(); } catch { /* auto-backup must not stop a save */ }
@@ -646,7 +657,7 @@ const ui = {
   drafts: (() => { try { return JSON.parse(localStorage.getItem(DRAFTS_KEY) || '{}') || {}; } catch { return {}; } })(),
 };
 try { const r = JSON.parse(sessionStorage.getItem('gymfuel.ui') || 'null'); if (r && TABS.some(([k]) => k === r.tab)) { ui.tab = r.tab; Object.assign(ui.sub, r.sub || {}); } } catch { /* ignore */ }
-const saveDrafts = () => { try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(ui.drafts)); } catch { /* ignore */ } };
+const saveDrafts = () => { if (LOOK) return; try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(ui.drafts)); } catch { /* ignore */ } };
 const rememberUi = () => { try { sessionStorage.setItem('gymfuel.ui', JSON.stringify({ tab: ui.tab, sub: ui.sub })); } catch { /* ignore */ } };
 const draftKey = (pid, did) => `${pid}|${did}`;
 const getDraft = (pid, did) => (ui.drafts[draftKey(pid, did)] ||= {});
@@ -3374,6 +3385,7 @@ function viewFor() {
 
 let toastTimer;
 function toast(msg) {
+  if (LOOK) msg = 'Looking only. Nothing here was saved.';
   document.querySelector('.toast')?.remove();
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
@@ -4714,8 +4726,13 @@ try {
 try {
   if (typeof Drive !== 'undefined') Drive.start({ getState: () => S, save, today, onStatus: driveStatusPaint });
 } catch { /* auto-backup must not stop the app */ }
+if (LOOK) {
+  const bar = document.getElementById('look-bar');
+  bar.hidden = false;
+  document.getElementById('look-back').onclick = () => ask('Turn logging back on in this app? What you log here may not reach Iron & Eggs 2027.', 'Log here again', () => { try { localStorage.setItem(LOG_HERE, '1'); } catch { /* storage blocked */ } location.reload(); });
+}
 render();
-if (S.notice === 'start') {
+if (S.notice === 'start' && !LOOK) {
   S.notice = null;
   // A brand-new phone doesn't inherit the owner's streaks. An older log with no chains still gets them.
   const used = S.meals.length + S.workouts.length + S.weights.length + S.measurements.length > 0;

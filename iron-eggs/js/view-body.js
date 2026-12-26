@@ -1,8 +1,10 @@
 // Bodyweight, waist, measurements, progress photos and the end-of-block review.
 /* global Photos, Cut */
 import { app, save } from './store.js';
-import { $, S, ask, card, field, meter, on, onChange, onInput, onSubmit, render, sheet, toast } from './ui.js';
-import { addDays, avg, daysBetween, esc, fmt, fmtDate, num, round1, shortDate, signed, today } from './util.js';
+import { makeBackup } from './backup.js';
+import { $, S, ask, card, download, field, meter, on, onChange, onInput, onSubmit, render, sheet, toast } from './ui.js';
+import { addDays, avg, daysBetween, esc, fmt, fmtDate, num, round1, shortDate, plural, signed, today } from './util.js';
+import { burnCard } from './view-burn.js';
 import { STYLES, blockReview, sortBlocks } from './blocks.js';
 import { bindTrend, trendCharts } from './charts.js';
 
@@ -124,6 +126,7 @@ export function viewBody() {
   const reviews = sortBlocks(s.blocks).filter((b) => b.start <= d).reverse();
   return `${weightCard()}
   ${card('Weight and waist', trendCharts(s, d), 'last 12 weeks')}
+  ${burnCard()}
   ${card('Measurements', `<form data-form="measure" class="form">
       ${field('Waist at the navel (cm)', 'name="waist" inputmode="decimal" autocomplete="off"' + (lastW ? ` placeholder="${fmt(lastW.waist)}"` : ''))}
       <details><summary>Chest, arms, thighs, hips, neck</summary><div class="grid3">${OTHER.map((m) => field(m[0].toUpperCase() + m.slice(1), `name="${m}" inputmode="decimal" autocomplete="off"`)).join('')}</div></details>
@@ -133,12 +136,19 @@ export function viewBody() {
   ${reviews.length ? card('Block reviews', reviews.map((b) => `<button class="line" data-act="review" data-id="${esc(b.id)}"><span>${STYLES[b.style].name}</span><span class="muted">${shortDate(b.start)} to ${shortDate(b.end)}</span></button>`).join('')) : ''}
   ${card('Every entry', `<details><summary>Weigh-ins (${weights.length})</summary>
       <form data-form="weigh" class="row">${field('Date', `name="date" type="date" required max="${d}"`, d)}${field('kg', 'name="kg" inputmode="decimal" required')}<button>Save</button></form>
-      <ul class="rows">${[...weights].reverse().map((w) => `<li><span>${fmtDate(w.date)} ${w.date.slice(0, 4)}</span><b>${fmt(w.kg)} kg</b><button class="icon" data-act="weigh-del" data-v="${w.date}" aria-label="Delete weigh-in, ${fmtDate(w.date)}">✕</button></li>`).join('')}</ul></details>
+      <ul class="rows">${[...weights].reverse().map((w) => `<li><span>${fmtDate(w.date)} ${w.date.slice(0, 4)}</span><b>${fmt(w.kg)} kg</b><button class="icon" data-act="weigh-del" data-v="${w.date}" aria-label="Delete weigh-in, ${fmtDate(w.date)}">✕</button></li>`).join('')}</ul>${weights.length ? '<button class="danger" data-act="weigh-clear">Clear all weigh-ins</button>' : ''}</details>
     <details><summary>Measurements (${meas.length})</summary><ul class="rows">${[...meas].reverse().map((m) => `<li><span>${fmtDate(m.date)} ${m.date.slice(0, 4)}</span><span class="grow">${['waist', ...OTHER].filter((k) => m[k] != null).map((k) => `${k} ${fmt(m[k])}`).join(', ')}</span><button class="icon" data-act="meas-del" data-v="${m.date}" aria-label="Delete measurements, ${fmtDate(m.date)}">✕</button></li>`).join('')}</ul></details>`)}`;
 }
 export function afterBody() { fillPhotos(); bindTrend(); }
 const drop = (key, el) => { const s = S(), old = s[key]; s[key] = old.filter((x) => x.date !== el.dataset.v); save(); render(); toast('Deleted', () => { app.S[key] = old; save(); render(); }); };
-on({ 'weigh-del': (el) => drop('weights', el), 'meas-del': (el) => drop('measurements', el) });
+// Your weight only: a backup is saved first, and training, food, waist and photos aren't touched.
+const clearWeights = () => ask(`Clear ${plural(S().weights.length, 'weigh-in')}? A backup is saved to this phone first. Your training, food, waist and photos stay.`, 'Save a backup and clear', async () => {
+  const s = S(), old = s.weights, start = s.settings.startWeight;
+  try { download(`iron-and-eggs-2027-before-weight-reset-${today()}.json`, await makeBackup(s, await Photos.all())); } catch { toast('The backup couldn\'t be saved, so nothing was cleared'); return; }
+  s.weights = []; delete s.settings.startWeight; save(); render();
+  toast('Weigh-ins cleared', () => { app.S.weights = old; if (start !== undefined) app.S.settings.startWeight = start; save(); render(); });
+}, true);
+on({ 'weigh-clear': clearWeights, 'weigh-del': (el) => drop('weights', el), 'meas-del': (el) => drop('measurements', el) });
 onSubmit({
   weigh: (f) => { const n = num(f.get('kg')); if (!okKg(n)) { toast('Enter a weight between 30 and 300 kg'); return; } setDay(S().weights, f.get('date'), { kg: n }); save(); render(); toast('Weigh-in saved'); },
   measure: (f) => {

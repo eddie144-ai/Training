@@ -6,7 +6,7 @@ import { esc, fmt, fmtDate, plural, today } from './util.js';
 import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, lifted, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, newExercise, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
 import { MINE } from './custom.js';
 import { viewVideos } from './view-videos.js';
-import { balanceCard, balanceLine } from './view-balance.js';
+import { balanceCard, balanceLine, evenCard } from './view-balance.js';
 import { fillable, planText, withoutKg } from './plan.js';
 import { nextKg, nextLift } from './next.js';
 import { planCards } from './view-plan.js';
@@ -310,7 +310,7 @@ function viewHistory() {
     if (top) pts.push({ d: w.date, ...top });
   }
   const rec = recs.find((r) => historyKey(s, r.name) === lift);
-  return `${balanceCard()}${recs.length ? card('Progress', `<label class="field">Exercise<select data-ch="lift">${recs.map((r) => { const k = historyKey(s, r.name); return `<option value="${esc(k)}" ${k === lift ? 'selected' : ''}>${esc(r.name)}</option>`; }).join('')}</select></label>${liftChart(pts)}<p>Heaviest <b>${fmt(rec.bestKg)} kg × ${rec.bestKgReps}</b> <span class="muted">${fmtDate(rec.bestKgDate)}. The line is the estimated one-rep max.</span></p>`) : ''}
+  return `${evenCard()}${balanceCard()}${recs.length ? card('Progress', `<label class="field">Exercise<select data-ch="lift">${recs.map((r) => { const k = historyKey(s, r.name); return `<option value="${esc(k)}" ${k === lift ? 'selected' : ''}>${esc(r.name)}</option>`; }).join('')}</select></label>${liftChart(pts)}<p>Heaviest <b>${fmt(rec.bestKg)} kg × ${rec.bestKgReps}</b> <span class="muted">${fmtDate(rec.bestKgDate)}. The line is the estimated one-rep max.</span></p>`) : ''}
   ${card('Personal bests', recs.length ? `<div>${recs.map((r) => `<button class="line" data-act="max" data-v="${esc(historyKey(s, r.name))}"><span class="grow"><b>${esc(r.name)}</b><br><span class="soft">${fmt(r.bestKg)} kg × ${fmt(r.bestKgReps)}, ${fmtDate(r.bestKgDate)} ${r.bestKgDate.slice(0, 4)}</span></span><span class="e1"><b>${fmt(r.bestE1)} kg</b><br><span class="muted">est. max</span></span></button>`).join('')}</div><p class="muted">Heaviest set, and the estimated one-rep max: weight × (1 + reps ÷ 30). Tap one to see its chart.</p>` : '<p class="muted">Log weight and reps, and your best for each exercise shows here.</p>')}
   ${card('Sessions', list.length ? `${list.slice(0, n).map((w) => `<details class="session"><summary><b>${fmtDate(w.date)} ${w.date.slice(0, 4)}</b>${prs[w.id] ? pr : ''}<span class="muted">${esc(w.dayName || w.programName || '')}${w.sec ? ` · ${Math.round(w.sec / 60)} min` : ''}</span></summary><ul class="rows">${(w.entries || []).map((e) => `<li><span class="grow"><b>${esc(e.name)}</b>${prs[w.id]?.has(e.name) ? ` ${pr}` : ''}<br>${(e.sets || []).filter(Boolean).map((x) => `${x.wu ? 'warm-up ' : ''}${setText(x)}`).join(', ')}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>${w.note ? `<p>${esc(w.note)}</p>` : ''}<button class="danger" data-act="session-del" data-id="${esc(w.id)}">Delete session</button></details>`).join('')}${list.length > n ? '<button data-act="hist-more">Show more</button>' : ''}` : '<p class="muted">No sessions yet.</p>', plural(list.length, 'session'))}`;
 }

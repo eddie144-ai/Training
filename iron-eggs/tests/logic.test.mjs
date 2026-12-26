@@ -427,6 +427,28 @@ test('day plan: works around what is eaten, swaps, and lists what to buy', () =>
   assert.deepEqual(addMissing(normalise({}), { ...normalise({}), dayPlans: buy.dayPlans }).state.dayPlans, buy.dayPlans);
 });
 
+// ---- calories from your own numbers, and evening out the programme
+const Burn = await import('../js/burn.js');
+const Even = await import('../js/balance.js');
+test('real burn: worked out from food and the weight trend, in small steps, never too soon', () => {
+  const make = (perWeek, kcal, days = 40) => { const s = normalise({ settings: { kcalGoal: 2400, proteinGoal: 180, target: 100 } }); s.blocks = [{ id: 'b', style: 'gironda', start: '2027-01-01', end: '2027-01-28', targets: { kcal: 2400, p: 180, c: 20, f: 178 } }, { id: 'c', style: 'dolce', start: '2027-01-29', end: '2027-02-25', targets: { kcal: 2400, p: 180, c: 200, f: 80 } }];
+    for (let i = 0; i < days; i++) { const date = addDays('2027-01-01', i); s.weights.push({ date, kg: 108 - (perWeek / 7) * i }); s.meals.push({ id: `m${i}`, date, kcal, p: 1, c: 1, f: 1 }); } return s; };
+  const r = Burn.burnRate(make(0.5, 2400), '2027-02-10'); assert.equal(r.burn, 2950); assert.equal(Math.round(r.week * 10) / 10, -0.5); assert.ok(!Burn.worthChanging(r), 'losing at the right rate: leave it');
+  const slow = Burn.burnRate(make(0, 2400), '2027-02-10'); assert.deepEqual([slow.burn, slow.suggest, Burn.worthChanging(slow)], [2400, 2200, true], 'one step at most');
+  const fast = Burn.burnRate(make(1.5, 2400), '2027-02-10'); assert.equal(fast.suggest, 2600, 'too fast means eat more');
+  assert.equal(Burn.burnRate(make(0, 1600), '2027-02-10').suggest, 2200); const low = make(0, 1600); low.settings.kcalGoal = 1550; low.blocks = []; assert.equal(Burn.burnRate(low, '2027-02-10').suggest, 1500, 'never under the floor');
+  assert.equal(Burn.burnRate(make(0, 2400, 21), '2027-01-22').ready, false, 'the first week is water'); assert.equal(Burn.burnRate(make(0, 2400, 23), '2027-01-24').ready, true);
+  assert.ok(Burn.burnRate(make(0, 500), '2027-02-10').odd); const none = make(0, 2400); none.settings.target = null; assert.ok(!Burn.worthChanging(Burn.burnRate(none, '2027-02-10')));
+  const s = make(0, 2400); Burn.setCalories(s, 2200, '2027-02-10'); assert.deepEqual(s.blocks.map((b) => b.targets.kcal), [2400, 2200], 'a finished block keeps its own'); assert.equal(s.blocks[1].targets.p, 180); assert.equal(Burn.burnRate(s, '2027-02-11').wait, 13);
+});
+test('evening out: extra arm lifts on the back day become back lifts, and a balanced plan is left alone', () => {
+  const s = normalise({}); T.ensurePrograms(s, PROGRAM_TEMPLATES); const p = s.programs.my4week, was = JSON.stringify(p), r = Even.evenOut(s, p.days);
+  assert.equal(JSON.stringify(p), was, 'nothing changes yet'); assert.equal(r.changes.length, 6);
+  const day = r.days[3]; assert.deepEqual(day.exercises.map((e) => e.name).slice(0, 4), ['Barbell Deadlift', 'Barbell Bent-Over Row', 'Wide-Grip Lat Pulldown', 'Seated Cable Rows']); assert.equal(day.exercises.length, p.days[3].exercises.length); assert.deepEqual([day.exercises[2].sets, day.exercises[2].reps], [3, '8–10']);
+  const week = (days) => Even.planBalance(s, days.slice(0, 4)).sets; assert.ok(week(p.days).Arms > week(p.days).Back * 1.3); assert.equal(week(r.days).Back - week(p.days).Back, 6);
+  assert.equal(Even.evenOut(s, r.days).changes.length, 0, 'once is enough'); assert.equal(Even.evenOut(s, s.programs.mentzer_ab.days).changes.length, 0);
+});
+
 // ---- what to lift next
 const N = await import('../js/next.js');
 test('next weight: up, stay, down, after a break, and from a best lift', () => {

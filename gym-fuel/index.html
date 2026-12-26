@@ -326,6 +326,9 @@
   .tempo-read[data-phase="Lower"] b { color: var(--accent); }
   .tempo-read[data-phase="Lift"] b { color: var(--good); }
   .tempo-read[data-phase="Hold"] b { color: var(--brass); }
+  #look-bar:not([hidden]) { display: grid; gap: 10px; margin: 12px 16px; padding: 14px; border-radius: 12px; background: var(--raised); border-left: 4px solid var(--accent); }
+  #look-bar p { margin: 0; }
+  .look-go { display: grid; place-items: center; min-height: 48px; border-radius: 12px; font-weight: 800; text-decoration: none; background: var(--accent); color: var(--accent-ink); }
   .diary-clip, #diary-preview { width: 100%; max-height: 320px; border-radius: 12px; background: #000; }
   .diary-entry { display: grid; gap: 8px; padding-top: 12px; border-top: var(--border-w) solid var(--border); }
   .diary-entry:first-child { border-top: 0; padding-top: 0; }
@@ -346,6 +349,7 @@
   <h1 id="title">Iron &amp; Eggs</h1>
   <span class="kcal-pill" id="kcal-pill"></span>
 </header>
+<section id="look-bar" hidden><p><b>This is your old app, for looking only.</b> Nothing you change here is saved.</p><a class="look-go" href="../iron-eggs/">Open Iron &amp; Eggs 2027</a><button type="button" id="look-back">Log here again</button></section>
 <main id="view" aria-live="polite"></main>
 <nav id="nav" aria-label="Sections"></nav>
 <script src="data.js"></script>

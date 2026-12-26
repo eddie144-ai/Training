@@ -6,6 +6,7 @@ import { chainStatus, mark } from './chains.js';
 import { STYLES, blockDay, blockOn, isCarbDay, nextBlock, sortBlocks } from './blocks.js';
 import { weeklyCard, weightCard } from './view-body.js';
 import { foodSummary, mealList, quickMeals, repeatButton, scores } from './view-food.js';
+import { burnToday } from './view-burn.js';
 import { planNext } from './view-day.js';
 import { workoutCard } from './view-train.js';
 import { straightTalk } from './talk.js';
@@ -48,7 +49,7 @@ function talkCard(d) {
 }
 export function viewToday() {
   const d = today();
-  return `${finishedBlock(d)}${weightCard(d)}${talkCard(d)}${chainsCard(d)}
+  return `${finishedBlock(d)}${weightCard(d)}${talkCard(d)}${burnToday(d)}${chainsCard(d)}
   ${card('Food', `${foodSummary(d)}${planNext(d)}${quickMeals(d)}<div class="grid2">${repeatButton(d)}<button data-act="go" data-v="food">More ways to add</button></div>${mealList(d)}${scores(d)}`, blockLine(d))}
   ${workoutCard()}${weeklyCard()}`;
 }
