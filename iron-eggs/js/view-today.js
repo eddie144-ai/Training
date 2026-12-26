@@ -8,6 +8,7 @@ import { weeklyCard, weightCard } from './view-body.js';
 import { foodSummary, mealList, quickMeals, repeatButton, scores } from './view-food.js';
 import { burnToday } from './view-burn.js';
 import { planNext } from './view-day.js';
+import { garminCard } from './view-garmin.js';
 import { workoutCard } from './view-train.js';
 import { straightTalk } from './talk.js';
 
@@ -51,7 +52,7 @@ export function viewToday() {
   const d = today();
   return `${finishedBlock(d)}${weightCard(d)}${talkCard(d)}${burnToday(d)}${chainsCard(d)}
   ${card('Food', `${foodSummary(d)}${planNext(d)}${quickMeals(d)}<div class="grid2">${repeatButton(d)}<button data-act="go" data-v="food">More ways to add</button></div>${mealList(d)}${scores(d)}`, blockLine(d))}
-  ${workoutCard()}${weeklyCard()}`;
+  ${garminCard(d)}${workoutCard()}${weeklyCard()}`;
 }
 const set = (id, d, v) => { const now = S().chainLog[id]?.[d]; mark(S(), id, d, now === v ? null : v); save(); render(); };
 on({

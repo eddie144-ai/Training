@@ -4,6 +4,7 @@ import { app, save } from './store.js';
 import { makeBackup } from './backup.js';
 import { $, S, ask, card, download, field, meter, on, onChange, onInput, onSubmit, render, sheet, toast } from './ui.js';
 import { addDays, avg, daysBetween, esc, fmt, fmtDate, num, round1, shortDate, plural, signed, today } from './util.js';
+import { garminWeek } from './view-garmin.js';
 import { burnCard } from './view-burn.js';
 import { STYLES, blockReview, sortBlocks } from './blocks.js';
 import { bindTrend, trendCharts } from './charts.js';
@@ -127,6 +128,7 @@ export function viewBody() {
   return `${weightCard()}
   ${card('Weight and waist', trendCharts(s, d), 'last 12 weeks')}
   ${burnCard()}
+  ${garminWeek(d)}
   ${card('Measurements', `<form data-form="measure" class="form">
       ${field('Waist at the navel (cm)', 'name="waist" inputmode="decimal" autocomplete="off"' + (lastW ? ` placeholder="${fmt(lastW.waist)}"` : ''))}
       <details><summary>Chest, arms, thighs, hips, neck</summary><div class="grid3">${OTHER.map((m) => field(m[0].toUpperCase() + m.slice(1), `name="${m}" inputmode="decimal" autocomplete="off"`)).join('')}</div></details>
@@ -148,7 +150,7 @@ const clearWeights = () => ask(`Clear ${plural(S().weights.length, 'weigh-in')}?
   s.weights = []; delete s.settings.startWeight; save(); render();
   toast('Weigh-ins cleared', () => { app.S.weights = old; if (start !== undefined) app.S.settings.startWeight = start; save(); render(); });
 }, true);
-on({ 'weigh-clear': clearWeights, 'weigh-del': (el) => drop('weights', el), 'meas-del': (el) => drop('measurements', el) });
+on({ 'weigh-clear': clearWeights, 'weigh-del': (el) => drop('weights', el), 'meas-del': (el) => drop('measurements', el), 'gm-del': (el) => drop('garmin', el) });
 onSubmit({
   weigh: (f) => { const n = num(f.get('kg')); if (!okKg(n)) { toast('Enter a weight between 30 and 300 kg'); return; } setDay(S().weights, f.get('date'), { kg: n }); save(); render(); toast('Weigh-in saved'); },
   measure: (f) => {
