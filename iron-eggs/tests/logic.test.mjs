@@ -575,3 +575,33 @@ test('no secret or token is written in the code', () => {
     assert.doesNotMatch(t, /sk-ant-[\w-]{8}|AIza[\w-]{20}|GOCSPX|ya29\.|client_secret/, f);
   }
 });
+
+const Names = await import('../js/names.js'), Pick = await import('../js/custom.js');
+test('names: typos and capitals are found, and real words are left alone', () => {
+  const tidy = (n) => Names.tidyName(n).name;
+  assert.equal(tidy('Reverse grip lat Machine triceo'), 'Reverse Grip Lat Machine Tricep');
+  assert.equal(tidy('Pec dec'), 'Pec Deck'); assert.equal(tidy('dumbell shoulder pres'), 'Dumbbell Shoulder Press'); assert.equal(tidy('Bicpe curls'), 'Bicep Curls');
+  for (const n of ['Tricep Pressdown (Elbows 180°)', '2x Dumbbell Pullover into Chest Press', 'Leaning Against the Wall Curls', 'RDL', 'Pec Deck / Flyes']) assert.equal(tidy(n), n);
+  const names = [...JSON.parse(shared('exercises.json')).items.map((x) => x[1]), ...PROGRAM_TEMPLATES.flatMap((p) => p.days.flatMap((d) => d.exercises.map((e) => e.name)))];
+  assert.deepEqual(names.filter((n) => Names.tidyName(n).spelt), [], 'no library or programme name is called a typo');
+});
+test('names: fixing keeps every set and best lift, joins the same exercise, and splits opposite moves', () => {
+  const s = normalise({ settings: {} }), day = (id, name, kg) => ({ id, date: `2026-11-0${id}`, at: `2026-11-0${id}T10:00:00.000Z`, entries: [{ name, sets: [{ kg, reps: 8 }] }] });
+  s.workouts = [day('1', 'Machine triceo', 50), day('2', 'Machine Tricep', 60), day('3', 'Lat bicep curl', 40), day('4', 'Dumbbell tricep extension', 15)];
+  s.exAliases = { 'machine tricep': 'machine triceo', 'dumbbell tricep extension': 'lat bicep curl' };
+  s.bests = { 'machine triceo': { name: 'Machine triceo', sets: [{ kg: 70, reps: 3, date: '2026-10-01' }] } }; s.settings.restByName = { 'machine triceo': 120 };
+  const drafts = { 'a|b': { x: { swap: { name: 'Machine triceo' } } } };
+  assert.deepEqual(Names.mixedUp(s, drafts).map((p) => p.key), ['dumbbell tricep extension']);
+  Names.fixNames(s, drafts, Names.nameFixes(s, drafts), ['dumbbell tricep extension']);
+  const m = T.maximums(s);
+  assert.deepEqual(Object.fromEntries(Object.entries(m).map(([k, r]) => [k, r.bestKg])), { 'machine tricep': 70, 'lat bicep curl': 40, 'dumbbell tricep extension': 15 });
+  assert.equal(s.workouts.length, 4); assert.deepEqual(s.exAliases, {}); assert.equal(s.settings.restByName['machine tricep'], 120); assert.equal(drafts['a|b'].x.swap.name, 'Machine Tricep');
+  assert.deepEqual(Names.nameFixes(s, drafts), []);
+});
+test('an exercise put off goes last, and a past session becomes a workout', () => {
+  const d = { exercises: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };
+  assert.deepEqual(T.todaysList(d, { _later: ['a', 'gone'], _once: [{ id: 'z', afterId: 'b' }] }).map((e) => e.id), ['b', 'z', 'c', 'a']);
+  const w = Pick.fromSession({ dayName: 'Legs', entries: [{ name: 'Squat', sets: [{ kg: 60, reps: 5, wu: true }, { kg: 100, reps: 8 }, { kg: 110, reps: 6 }] }, { name: 'Notes only', sets: [] }] });
+  assert.equal(w.name, 'Legs'); assert.equal(w.exercises.length, 1); assert.deepEqual(w.exercises[0].plan.map((x) => [Number(x.kg), x.reps]), [[100, '8'], [110, '6']]);
+});
+

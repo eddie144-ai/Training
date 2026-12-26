@@ -11,6 +11,8 @@ export const logMode = (e) => techOf(e)?.log || 'normal';
 export const hasData = (x) => !!x && (x.kg != null || x.reps != null || x.hold != null);
 const typed = (x) => !!x && ['kg', 'reps', 'hold'].some((k) => String(x[k] ?? '').trim() !== '');
 
+// Two names in the built-in programmes were written unevenly. The lookup key is the same, so history isn't affected.
+const TIDY = { 'Leg-Extensions': 'Leg Extensions', 'Sit-ups': 'Sit-Ups' };
 export function ensurePrograms(s, templates) {
   for (const t of templates) {
     const had = s.programs[t.id];
@@ -27,6 +29,7 @@ export function ensurePrograms(s, templates) {
     p.template = t.id;
     s.programs[t.id] = p;
   }
+  for (const p of Object.values(s.programs)) for (const d of p.days || []) for (const e of d.exercises || []) if (TIDY[e.name]) e.name = TIDY[e.name];
 }
 export function activeProgram(s) {
   const all = Object.values(s.programs), st = s.settings, fam = st.family;
@@ -58,14 +61,15 @@ export function nextDay(s, prog, date = today()) {
   return n >= 0 ? pool[((n % pool.length) + 1) % pool.length] : pool[0];
 }
 
-// Today's list: the programme's exercises with one-workout extras in their place.
+// Today's list: the programme's exercises with one-workout extras in their place, and any put off until later at the end.
 export function todaysList(day, draft) {
   const out = [...(day?.exercises || [])];
   for (const e of draft?._once || []) {
     const i = e.afterId ? out.findIndex((x) => x.id === e.afterId) : -1;
     if (i >= 0) out.splice(i + 1, 0, e); else out.push(e);
   }
-  return out;
+  const later = draft?._later || [];
+  return later.length ? [...out.filter((e) => !later.includes(e.id)), ...later.map((id) => out.find((e) => e.id === id)).filter(Boolean)] : out;
 }
 // Finds an exercise on the programme or among the one-workout extras. The rest buttons use this, so they work on both.
 export function findExercise(s, drafts, pid, did, eid) {

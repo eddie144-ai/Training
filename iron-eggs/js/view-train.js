@@ -2,9 +2,12 @@
 /* global Library, Cut, Session */
 import { app, save, saveDrafts } from './store.js';
 import { $, S, ask, card, closeSheet, field, on, onChange, onInput, onSubmit, render, seg, sheet, toast, ui } from './ui.js';
-import { esc, fmt, fmtDate, plural, today } from './util.js';
+import { clone, esc, fmt, fmtDate, plural, today } from './util.js';
 import { activeProgram, addCustom, addOnce, alternatives, buildLibrary, completeSession, draftKey, findExercise, historyKey, lastFor, lifted, logMode, maximums, nextDay, readSets, recordSessions, recordText, restSeconds, newExercise, setRest, shownName, swapExercise, techOf, todaysList, topSet } from './training.js';
-import { MINE } from './custom.js';
+import { MINE, addWorkouts, fromSession } from './custom.js';
+import { groupFor } from './balance.js';
+import { namesCard } from './view-names.js';
+import { pickBox } from './view-pick.js';
 import { viewVideos } from './view-videos.js';
 import { balanceCard, balanceLine, evenCard } from './view-balance.js';
 import { fillable, planText, withoutKg } from './plan.js';
@@ -98,6 +101,7 @@ function viewWorkout() {
   return `${PLATE_DEFS}<div class="clockbar" id="clockbar"><div><span class="muted">Session</span><b id="clock">0:00</b></div><div><span class="muted">Rest</span><b id="rest-clock">—</b></div><button class="quiet" data-act="rest-stop" id="rest-stop" hidden>Skip rest</button></div>
   ${card(day.name, `<label class="field">Day<select data-ch="day">${dayOptions(inUse, day, next)}${mine && mine !== inUse ? `<optgroup label="My workouts">${dayOptions(mine, day)}</optgroup>` : ''}</select></label>
     <div class="row wrap"><button data-act="wk-new">+ New workout</button><button data-act="edit-day">Edit this day</button><button data-act="programmes">Change programme</button></div>`, esc(prog.name))}
+  ${started(prog.id, day.id) ? '' : namesCard()}${todaysList(day, draft).length ? '' : card('Nothing in it yet', '<p>Add your first exercise below. What you add is kept in this workout for next time.</p>')}
   ${todaysList(day, draft).map((e) => exercise(prog, day, e, draft, maxes)).join('')}
   <button data-act="add-ex">+ Add an exercise</button>
   ${card('Finish', `${seg('feel', [[1, 'Rough'], [2, 'Hard'], [3, 'OK'], [4, 'Good'], [5, 'Great']], sess.feel, 'How it felt')}<input data-in="sess-note" placeholder="Session note" aria-label="Session note" value="${esc(sess.note || '')}"><button class="primary" data-act="complete">Complete session</button>${started(prog.id, day.id) ? '<button class="quiet" data-act="clear">Clear this session</button>' : ''}`)}`;
@@ -211,54 +215,59 @@ let picking = null; // { eid } for a swap, {} to add, { program: true } to add t
 export async function openPicker(p) {
   picking = p;
   const title = p.eid ? 'Swap exercise' : 'Add an exercise';
-  sheet(title, '<p role="status">Loading exercises…</p>');
-  try { await library(); } catch { if (picking === p) sheet(title, `<p>The exercise list needs internet the first time.</p>${ownForm('')}`); return; }
-  if (picking !== p) return;
-  drawPicker(title);
+  drawPicker(title, true);
+  if (lib) return;
+  try { await library(); } catch { return; } // offline the first time: your own exercises still work
+  if (picking === p && document.querySelector('#sheet-wrap')?.dataset.title === title) drawPicker(title);
 }
 const ownForm = (name) => `<details id="own" ${name ? 'open' : ''}><summary>Add your own exercise</summary><form data-form="own" class="form">${field('Name', 'name="name" required maxlength="80" autocomplete="off"', name)}<label class="field">Muscle group<select name="muscle" required><option value="">Pick one</option>${Library.MUSCLES.map((m) => `<option value="${m}">${m[0].toUpperCase()}${m.slice(1)}</option>`).join('')}</select></label><button class="primary">Save and use it</button></form></details>`;
-function drawPicker(title) {
-  const [pid, did] = ids(), p = picking;
-  let top = '';
+function drawPicker(title, first = false) {
+  const [pid, did] = ids(), p = picking, { day } = current(), draft = draftOf(pid, did), here = todaysList(day, draft).map((e) => shownName(e, draft[e.id]));
+  let top = '', group = '';
   if (p.eid) {
-    const { day, ex, once } = findExercise(S(), app.drafts, pid, did, p.eid), draft = draftOf(pid, did), dr = draft[p.eid] || {}, name = shownName(ex, dr);
-    const alts = alternatives(S(), lib.items, { ...ex, name, libId: dr.swap ? dr.swap.libId : ex.libId }, todaysList(day, draft).map((e) => shownName(e, draft[e.id])));
-    p.alts = alts;
-    const done = readSets({ sets: dr.sets }, logMode(ex)).length;
+    const { ex, once } = findExercise(S(), app.drafts, pid, did, p.eid), dr = draft[p.eid] || {}, name = shownName(ex, dr);
+    group = groupFor(S(), name);
+    p.alts = lib ? alternatives(S(), lib.items, { ...ex, name, libId: dr.swap ? dr.swap.libId : ex.libId }, here) : [];
+    const done = readSets({ sets: dr.sets }, logMode(ex)).length, left = todaysList(day, draft).at(-1)?.id !== p.eid;
     top = `<p>Instead of <b>${esc(name)}</b>:</p>${done ? `<p class="note">${plural(done, 'set')} already logged. They stay under ${esc(name)}; the new exercise takes the sets that are left.</p>` : ''}
-      ${alts.map((a, i) => `<button class="alt" data-act="pick-alt" data-v="${i}"><b>${esc(a.name)}</b><span class="muted">${a.mine ? 'Your exercise' : esc(a.equipment || '')}${a.why ? `<br>${esc(a.why)}` : ''}</span></button>`).join('') || '<p class="muted">Nothing close found. Search below.</p>'}
+      ${p.alts.map((a, i) => `<button class="alt" data-act="pick-alt" data-v="${i}"><b>${esc(a.name)}</b><span class="muted">${a.mine ? 'Your exercise' : esc(a.equipment || '')}${a.why ? `<br>${esc(a.why)}` : ''}</span></button>`).join('')}
+      ${left ? '<button data-act="later">Machine busy? Do this one last</button>' : ''}
       ${dr.swap && !done ? `<button class="quiet" data-act="swap-back">Back to ${esc(ex.name)}</button>` : ''}
-      ${once ? '' : '<label class="check"><input type="checkbox" id="keep"> Change my programme too</label>'}`;
+      ${once ? '' : `<label class="check"><input type="checkbox" id="keep" ${$('keep')?.checked ? 'checked' : ''}> Change my programme too</label>`}`;
   }
-  sheet(title, `${top}<label class="field">Search everything<input type="search" data-in="ex-search" autocomplete="off" placeholder="RDL, pec deck, cable row"></label><div id="ex-hits"></div>${ownForm('')}`);
+  sheet(title, `${top}${pickBox(p.eid ? 'Or something else' : 'Find an exercise', 'pick-name', here, lib, first ? group : undefined)}${ownForm('')}`);
 }
-onInput({ 'ex-search': (el) => {
-  const q = el.value.trim();
-  const hits = q ? Library.search(lib.items, q, {}).slice(0, 25) : [];
-  $('ex-hits').innerHTML = hits.map((x) => `<button class="line" data-act="pick-id" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><span class="muted">${esc(x.primary[0] || '')}</span></button>`).join('') || (q ? '<p class="muted">No match. Add it as your own below.</p>' : '');
-  const own = document.querySelector('#own [name="name"]');
-  if (own && !hits.length) own.value = q;
-} });
+// Lands on the exercise just added or swapped in, so there's no hunting for it.
+function goTo(eid) { document.querySelector(`.ex [data-eid="${CSS.escape(eid)}"]`)?.closest('.ex')?.scrollIntoView({ block: 'center' }); }
 function use(pick) {
-  const [pid, did] = ids(), p = picking;
-  if (p.program) {
-    const prog = S().programs[pid];
-    prog.days.find((d) => d.id === did).exercises.push(newExercise(S(), pick));
-    prog.edited = true; save(); closeSheet(); render(); drawDay(); return;
-  }
+  const [pid, did] = ids(), p = picking, prog = S().programs[pid], day = prog.days.find((d) => d.id === did);
+  if (p.program) { day.exercises.push(newExercise(S(), pick)); prog.edited = true; save(); closeSheet(); render(); drawDay(); return; }
+  const key = draftKey(pid, did), was = clone(app.drafts[key] || {}), list = clone(day.exercises), edited = prog.edited;
+  const undo = () => { app.drafts[key] = was; const q = app.S.programs[pid], d = q?.days.find((x) => x.id === did); if (d) { d.exercises = list; if (edited === undefined) delete q.edited; else q.edited = edited; } saveDrafts(); save(); render(); };
+  let eid, say;
   ui.dayId = did;
   if (p.eid) {
-    const keep = !!$('keep')?.checked;
+    const keep = !!$('keep')?.checked, before = new Set((app.drafts[key]?._once || []).map((e) => e.id));
     swapExercise(S(), app.drafts, pid, did, p.eid, pick, keep);
-    toast(keep ? `${pick.name} is now in your programme` : `${pick.name}, today only`);
-  } else { addOnce(app.drafts, pid, did, pick); toast(`${pick.name} added to this workout`); }
-  saveDrafts(); save(); closeSheet(); render();
+    eid = (app.drafts[key]?._once || []).find((e) => !before.has(e.id))?.id || p.eid; say = keep ? `${pick.name} is now in your programme` : `${pick.name}, today only`;
+  } else if (pid === MINE) { const e = newExercise(S(), pick); day.exercises.push(e); eid = e.id; say = `${pick.name} added`; } // your own workout keeps what you add
+  else { eid = addOnce(app.drafts, pid, did, pick).id; say = `${pick.name} added to this workout`; }
+  saveDrafts(); save(); closeSheet(); render(); goTo(eid); toast(say, undo);
 }
 on({
   swap: (el) => openPicker({ eid: el.dataset.eid }),
   'add-ex': () => openPicker({}),
   'pick-alt': (el) => use(picking.alts[Number(el.dataset.v)]),
-  'pick-id': (el) => use(lib.items.find((x) => x.id === el.dataset.id)),
+  'pick-name': (el) => {
+    const { name, id, own } = el.dataset, muscle = own && Library.guess(name)?.primary;
+    if (muscle && Library.MUSCLES.includes(muscle)) { const c = addCustom(S(), name, muscle); if (c) { lib = null; use(c); return; } }
+    use({ name, id });
+  },
+  later: () => {
+    const d = draftOf(...ids()), eid = picking.eid, was = [...(d._later || [])], key = draftKey(...ids());
+    d._later = [...was.filter((x) => x !== eid), eid]; saveDrafts(); closeSheet(); render();
+    toast('Moved to the end', () => { (app.drafts[key] ||= {})._later = was; saveDrafts(); render(); });
+  },
   'swap-back': () => { delete row(picking.eid).swap; saveDrafts(); closeSheet(); render(); },
 });
 onSubmit({ own: (f) => { const c = addCustom(S(), f.get('name'), f.get('muscle')); if (!c) { toast('Give it a name and a muscle group'); return; } lib = null; save(); use(c); } });
@@ -310,13 +319,18 @@ function viewHistory() {
     if (top) pts.push({ d: w.date, ...top });
   }
   const rec = recs.find((r) => historyKey(s, r.name) === lift);
-  return `${evenCard()}${balanceCard()}${recs.length ? card('Progress', `<label class="field">Exercise<select data-ch="lift">${recs.map((r) => { const k = historyKey(s, r.name); return `<option value="${esc(k)}" ${k === lift ? 'selected' : ''}>${esc(r.name)}</option>`; }).join('')}</select></label>${liftChart(pts)}<p>Heaviest <b>${fmt(rec.bestKg)} kg × ${rec.bestKgReps}</b> <span class="muted">${fmtDate(rec.bestKgDate)}. The line is the estimated one-rep max.</span></p>`) : ''}
+  return `${namesCard()}${evenCard()}${balanceCard()}${recs.length ? card('Progress', `<label class="field">Exercise<select data-ch="lift">${recs.map((r) => { const k = historyKey(s, r.name); return `<option value="${esc(k)}" ${k === lift ? 'selected' : ''}>${esc(r.name)}</option>`; }).join('')}</select></label>${liftChart(pts)}<p>Heaviest <b>${fmt(rec.bestKg)} kg × ${rec.bestKgReps}</b> <span class="muted">${fmtDate(rec.bestKgDate)}. The line is the estimated one-rep max.</span></p>`) : ''}
   ${card('Personal bests', recs.length ? `<div>${recs.map((r) => `<button class="line" data-act="max" data-v="${esc(historyKey(s, r.name))}"><span class="grow"><b>${esc(r.name)}</b><br><span class="soft">${fmt(r.bestKg)} kg × ${fmt(r.bestKgReps)}, ${fmtDate(r.bestKgDate)} ${r.bestKgDate.slice(0, 4)}</span></span><span class="e1"><b>${fmt(r.bestE1)} kg</b><br><span class="muted">est. max</span></span></button>`).join('')}</div><p class="muted">Heaviest set, and the estimated one-rep max: weight × (1 + reps ÷ 30). Tap one to see its chart.</p>` : '<p class="muted">Log weight and reps, and your best for each exercise shows here.</p>')}
-  ${card('Sessions', list.length ? `${list.slice(0, n).map((w) => `<details class="session"><summary><b>${fmtDate(w.date)} ${w.date.slice(0, 4)}</b>${prs[w.id] ? pr : ''}<span class="muted">${esc(w.dayName || w.programName || '')}${w.sec ? ` · ${Math.round(w.sec / 60)} min` : ''}</span></summary><ul class="rows">${(w.entries || []).map((e) => `<li><span class="grow"><b>${esc(e.name)}</b>${prs[w.id]?.has(e.name) ? ` ${pr}` : ''}<br>${(e.sets || []).filter(Boolean).map((x) => `${x.wu ? 'warm-up ' : ''}${setText(x)}`).join(', ')}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>${w.note ? `<p>${esc(w.note)}</p>` : ''}<button class="danger" data-act="session-del" data-id="${esc(w.id)}">Delete session</button></details>`).join('')}${list.length > n ? '<button data-act="hist-more">Show more</button>' : ''}` : '<p class="muted">No sessions yet.</p>', plural(list.length, 'session'))}`;
+  ${card('Sessions', list.length ? `${list.slice(0, n).map((w) => `<details class="session"><summary><b>${fmtDate(w.date)} ${w.date.slice(0, 4)}</b>${prs[w.id] ? pr : ''}<span class="muted">${esc(w.dayName || w.programName || '')}${w.sec ? ` · ${Math.round(w.sec / 60)} min` : ''}</span></summary><ul class="rows">${(w.entries || []).map((e) => `<li><span class="grow"><b>${esc(e.name)}</b>${prs[w.id]?.has(e.name) ? ` ${pr}` : ''}<br>${(e.sets || []).filter(Boolean).map((x) => `${x.wu ? 'warm-up ' : ''}${setText(x)}`).join(', ')}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>${w.note ? `<p>${esc(w.note)}</p>` : ''}<button data-act="session-copy" data-id="${esc(w.id)}">Do this workout again</button><button class="danger" data-act="session-del" data-id="${esc(w.id)}">Delete session</button></details>`).join('')}${list.length > n ? '<button data-act="hist-more">Show more</button>' : ''}` : '<p class="muted">No sessions yet.</p>', plural(list.length, 'session'))}`;
 }
 onChange({ lift: (el) => { ui.lift = el.value; render(); } });
 on({
   max: (el) => { ui.lift = el.dataset.v; ui.train = 'history'; render(); window.scrollTo(0, 0); },
+  'session-copy': (el) => {
+    const made = fromSession(S().workouts.find((w) => w.id === el.dataset.id));
+    if (!made.exercises.length) { toast('No sets in that session to copy'); return; }
+    ui.dayId = addWorkouts(S(), [made], '').id; ui.train = 'log'; save(); render(); window.scrollTo(0, 0); toast('Saved in My workouts. Tap As planned to fill in the same sets');
+  },
   'hist-more': () => { ui.histN = (ui.histN || 20) + 40; render(); },
   'session-del': (el) => ask('Delete this session from your history?', 'Delete', () => { S().workouts = S().workouts.filter((w) => w.id !== el.dataset.id); save(); render(); }, true),
   'train-tab': (el) => { ui.train = el.dataset.v; render(); },

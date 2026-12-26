@@ -1,17 +1,18 @@
 // The New workout sheet: built one exercise and set at a time, or read from typed text or a photo.
-/* global FoodAI, Library */
+/* global FoodAI */
 import { app, save, saveDrafts } from './store.js';
 import { $, S, ask, closeSheet, on, onChange, onInput, onSubmit, render, seg, sheet, toast, ui } from './ui.js';
 import { esc, plural, shortDate, today, uid } from './util.js';
 import { shrink } from './backgrounds.js';
 import { MINE, READ_JOB, addWorkouts, parseWorkout, removeWorkout } from './custom.js';
 import { planText } from './plan.js';
-import { historyKey, newExercise } from './training.js';
+import { newExercise } from './training.js';
+import { pickBox, pickDone, pickLib } from './view-pick.js';
 import { planCards } from './view-plan.js';
-import { library } from './view-train.js';
+import { library, openPicker } from './view-train.js';
 
 const TITLE = 'New workout';
-let now = { text: '', name: '' }, note = '', busy = false, way = 'build', q = '', lib = null; // kept while the app is open, so closing the sheet loses nothing
+let now = { text: '', name: '' }, note = '', busy = false, way = 'build', lib = null; // kept while the app is open, so closing the sheet loses nothing
 const preview = () => {
   const days = parseWorkout(now.text);
   return days.length ? `${days.map((d) => `<div class="wk"><b>${esc(d.name || now.name.trim() || 'My workout')}</b><ul class="rows">${d.exercises.map((e) => `<li><span class="grow">${esc(e.name)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}${e.ss ? '<br><span class="muted">Superset with the next one</span>' : ''}</span><b>${esc(planText(e))}</b></li>`).join('')}</ul></div>`).join('')}
@@ -21,26 +22,13 @@ const ready = () => FoodAI.ready() && FoodAI.getProvider() !== 'free';
 
 // ---- built by hand. Kept with the other half-done workouts, so closing the app loses nothing.
 const making = () => (app.drafts._new ||= { name: '', exercises: [] });
-function past() { // names you've logged, newest first
-  const s = S(), seen = new Map();
-  for (const w of [...s.workouts].sort((a, b) => b.at.localeCompare(a.at))) for (const e of w.entries || []) { const k = historyKey(s, e.name); if (!seen.has(k)) seen.set(k, e.name); }
-  return [...seen.values()];
-}
-function hits() {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean), used = new Set(making().exercises.map((e) => Library.exKey(e.name))), out = new Map();
-  const put = (x, right) => { const k = Library.exKey(x.name); if (!used.has(k) && !out.has(k)) out.set(k, { ...x, right }); };
-  for (const name of past()) if (words.every((w) => name.toLowerCase().includes(w))) put({ name }, 'Done before');
-  if (words.length && lib) for (const x of Library.search(lib.items, q, {})) put(x, x.primary[0] || '');
-  const list = [...out.values()].slice(0, words.length ? 12 : 6), own = q.trim().slice(0, 80);
-  return `${list.length && !words.length ? '<p class="muted">Done lately</p>' : ''}${list.map((x) => `<button class="line" data-act="wk-add" data-name="${esc(x.name)}" data-id="${esc(x.id || '')}"><span>${esc(x.name)}</span><span class="muted">${esc(x.right)}</span></button>`).join('')}${own && !out.has(Library.exKey(own)) && !used.has(Library.exKey(own)) ? `<button class="line" data-act="wk-add" data-name="${esc(own)}"><span>Add “${esc(own)}”</span><span class="muted">Your own</span></button>` : ''}`;
-}
-const showHits = () => { const h = $('wk-hits'); if (h) h.innerHTML = hits(); };
 function build() {
   const m = making(), n = m.exercises.length;
-  if (!lib) library().then((l) => { lib = l; showHits(); }, () => { /* offline the first time: your own names still work */ });
+  if (!lib) library().then((l) => { lib = l; pickLib(l); }, () => { /* offline the first time: your own names still work */ });
   return `<label class="field">Name<input data-in="wk-title" maxlength="60" autocomplete="off" placeholder="Workout ${shortDate(today())}" value="${esc(m.name)}"></label>
     ${planCards(m.exercises, (redraw) => { saveDrafts(); if (redraw) draw(); })}
-    <label class="field">${n ? 'Add another exercise' : 'Add an exercise'}<input type="search" data-in="wk-find" autocomplete="off" placeholder="Bench press, lat pulldown" value="${esc(q)}"></label><div id="wk-hits">${hits()}</div>
+    ${n ? '' : '<button data-act="wk-start">Start now, and add as you go</button>'}
+    ${pickBox(n ? 'Add another exercise' : 'Add an exercise', 'wk-add', m.exercises.map((e) => e.name), lib)}
     ${n ? `<button class="primary" data-act="wk-made">Save this workout</button><button class="quiet" data-act="wk-clear">Clear it</button>` : ''}`;
 }
 function draw() {
@@ -60,7 +48,7 @@ function finish(day) { now = { text: '', name: '' }; note = ''; ui.dayId = day.i
 // Opens the sheet with text already in it, such as the exercises listed under a video.
 export function openWith(text, name) { now = { text, name }; way = 'text'; note = 'Check this before saving. Where no sets or reps were given, 3 × 8–12 is filled in.'; draw(); }
 
-onInput({ 'wk-title': (el) => { making().name = el.value; saveDrafts(); }, 'wk-find': (el) => { q = el.value; showHits(); }, 'wk-text': (el) => { now.text = el.value; repaint(); }, 'wk-name': (el) => { now.name = el.value; repaint(); } });
+onInput({ 'wk-title': (el) => { making().name = el.value; saveDrafts(); }, 'wk-text': (el) => { now.text = el.value; repaint(); }, 'wk-name': (el) => { now.name = el.value; repaint(); } });
 onChange({ 'wk-photo': async (el) => {
   const files = [...el.files].slice(0, 6), got = [];
   if (!files.length) return;
@@ -77,7 +65,7 @@ onChange({ 'wk-photo': async (el) => {
 } });
 onSubmit({ 'wk-key': (f) => { const k = String(f.get('key')).trim(); if (!k) return; FoodAI.setGeminiKey(k); FoodAI.setProvider('gemini'); draw(); toast('Key saved on this phone'); } });
 on({
-  'wk-new': () => draw(),
+  'wk-new': () => { pickBox('', '', [], lib, ''); draw(); },
   'wk-save': () => {
     const days = parseWorkout(now.text), day = addWorkouts(S(), days, now.name || `Workout ${shortDate(today())}`);
     if (!day) return;
@@ -86,10 +74,13 @@ on({
 'wk-way': (el) => { way = el.dataset.v; draw(); },
   'wk-add': (el) => {
     const e = newExercise(S(), { name: el.dataset.name, id: el.dataset.id || '' }, true);
-    making().exercises.push(e); q = ''; saveDrafts(); draw();
+    making().exercises.push(e); pickDone(); saveDrafts(); draw();
     const box = document.querySelector(`#sheet-wrap [data-in="plan"][data-id="${CSS.escape(e.id)}"]`);
+    // With your last weights filled in there's nothing to type, so it's ready for the next one.
+    if (box?.value) { document.querySelector('#sheet-wrap [data-in="wk-find"]')?.scrollIntoView({ block: 'start' }); toast(`${e.name} added, as you did it last time`); return; }
     box?.closest('.plan.shot')?.scrollIntoView({ block: 'center' }); box?.focus({ preventScroll: true });
   },
+  'wk-start': () => { const m = making(), day = addWorkouts(S(), [{ name: m.name.trim(), exercises: [] }], `Workout ${shortDate(today())}`); delete app.drafts._new; saveDrafts(); finish(day); openPicker({}); },
   'wk-made': () => {
     const m = making(), day = addWorkouts(S(), [{ name: m.name.trim(), exercises: m.exercises }], `Workout ${shortDate(today())}`);
     delete app.drafts._new; saveDrafts(); finish(day); toast('Workout saved');

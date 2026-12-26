@@ -509,6 +509,31 @@ test('workout: three alternatives, today-only swap, own exercise, and rest butto
   assert(name !== alt, 'swapped'); eq(errors, []); await ctx.close();
 });
 
+test('mid-workout: swap to a past exercise with undo, put one off, start now, repeat a session, and fix names', async () => {
+  const { ctx, page, errors } = await moved();
+  await tab(page, 'Train');
+  const names = () => page.locator('.exname b').allInnerTexts(), was = await names();
+  await page.locator('.exname').first().click();
+  const row = page.locator('#wk-hits .line').first(); await row.waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('.alt').length === 3); await shot(page, 'sheet-swap-new');
+  assert(await page.locator('.alt').evaluateAll((l) => l.every((b) => b.scrollHeight <= b.clientHeight + 1)), 'no cut-off text on the suggestions');
+  const other = await row.locator('span').first().innerText(); await row.click();
+  eq((await names())[0], other); await btn(page, 'Undo').click(); eq(await names(), was, 'undo puts it back');
+  await page.locator('.exname').first().click(); await btn(page, /Do this one last/).click(); eq(await names(), [...was.slice(1), was[0]], 'moved to the end');
+  await btn(page, 'Undo').click(); eq(await names(), was);
+  await btn(page, '+ New workout').click(); await btn(page, /^Start now/).click();
+  await page.locator('[data-act="pick-group"][data-v="Chest"]').click(); await shot(page, 'sheet-add-group');
+  await page.locator('[data-in="wk-find"]').fill('Dumbell bench thing'); await page.locator('#wk-hits .line', { hasText: 'Your own' }).click();
+  eq(await names(), ['Dumbell bench thing']);
+  await page.getByLabel(/set 1, kg/).fill('20'); await page.getByLabel(/set 1, reps/).fill('9'); await btn(page, 'Complete session').click();
+  await tab(page, 'Train'); await btn(page, 'History').click();
+  await btn(page, 'See and fix').click(); await shot(page, 'sheet-names'); await btn(page, 'Fix the ticked ones').click();
+  eq((await state(page)).workouts.at(-1).entries[0].name, 'Dumbbell Bench Thing');
+  await page.locator('.session summary').first().click(); await btn(page, 'Do this workout again').first().click();
+  eq(await names(), ['Dumbbell Bench Thing']); await btn(page, 'As planned').click(); eq(await page.getByLabel(/set 1, reps/).inputValue(), '9'); await shot(page, 'again');
+  eq(errors, []); await ctx.close();
+});
+
 test('maximums show on each exercise and in History, and a record is called as you type', async () => {
   const { ctx, page, errors } = await moved();
   await tab(page, 'Train');
