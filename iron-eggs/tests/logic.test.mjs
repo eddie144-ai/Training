@@ -605,3 +605,32 @@ test('an exercise put off goes last, and a past session becomes a workout', () =
   assert.equal(w.name, 'Legs'); assert.equal(w.exercises.length, 1); assert.deepEqual(w.exercises[0].plan.map((x) => [Number(x.kg), x.reps]), [[100, '8'], [110, '6']]);
 });
 
+const G = await import('../js/garmin.js');
+// Words as the reader gives them: [text, left, top, height]. Widths follow the letters.
+const screen = (...ws) => ws.map(([t, x0, y0, h = 40]) => ({ t, x0, y0, x1: x0 + t.length * h * 0.55, y1: y0 + h }));
+const got = (...ws) => { const { date, steps, sleepMin, rhr } = G.readScreen(screen(...ws), '2026-12-26'); return [date, steps, sleepMin, rhr]; };
+test('garmin: side-by-side cards give each number to its own title, and goals, averages and calories are left out', () => {
+  assert.deepEqual(got(['Today', 460, 120],
+    ['Steps', 70, 570], ['Sleep', 590, 570], ['12,846', 70, 640, 60], ['6h', 590, 640, 60], ['48m', 680, 640, 60], ['Goal:', 70, 740, 30], ['15,000', 170, 740, 30], ['Score', 590, 740, 30], ['78', 690, 740, 30],
+    ['Resting', 70, 880], ['Heart', 240, 880], ['Rate', 360, 880], ['Stress', 590, 880], ['53', 70, 950, 60], ['bpm', 150, 950, 60], ['31', 590, 950, 60], ['7d', 70, 1050, 30], ['Avg', 115, 1050, 30], ['55', 175, 1050, 30], ['bpm', 215, 1050, 30],
+    ['Calories', 70, 1200], ['4,682', 70, 1260, 60]), ['2026-12-26', 12846, 408, 53]);
+  assert.deepEqual(got(['Calories', 70, 100], ['4,682', 70, 160, 60], ['Stress', 590, 100], ['31', 590, 160, 60]), [null, null, null, null], 'nothing is guessed');
+  assert.deepEqual(got(['Steps', 70, 100], ['Calories', 70, 160], ['4,682', 70, 220, 60]), [null, null, null, null], 'a number under another title isn\'t taken');
+});
+test('garmin: detail pages, dates, and a letter read for a digit', () => {
+  assert.deepEqual(got(['Tue,', 400, 60], ['Dec', 500, 60], ['22', 580, 60], ['16,859', 400, 300, 90], ['steps', 480, 410]), ['2026-12-22', 16859, null, null]);
+  assert.deepEqual(got(['Sleep', 480, 60], ['Yesterday', 440, 130], ['Duration', 70, 500], ['7h', 70, 560, 60], ['31m', 160, 560, 60], ['Deep', 70, 800], ['1h', 70, 860, 60], ['12m', 160, 860, 60], ['REM', 590, 800], ['1h', 590, 860, 60], ['59m', 680, 860, 60], ['Need', 70, 1100], ['8h', 70, 1160, 60], ['10m', 160, 1160, 60]), ['2026-12-25', null, 451, null]);
+  assert.deepEqual(got(['Sleep', 70, 100], ['Sh', 70, 160, 60], ['22m', 160, 160, 60]), [null, null, 322, null]);
+  assert.deepEqual(got(['Sleep', 70, 100], ['Th', 70, 160, 60], ['22m', 160, 160, 60]), [null, null, null, null], '1 or 7: left to be typed');
+  assert.equal(G.dateOn([{ s: '30 dec' }], '2027-01-02'), '2026-12-30'); assert.equal(G.dateOn([{ s: '31 feb 2026' }], '2027-01-02'), null);
+});
+test('garmin: a second picture adds to the day, other readings stay, and the advice needs a week of history', () => {
+  const s = normalise({ settings: {}, garmin: [{ id: 'g', date: '2026-12-26', hrv: 48, steps: null, sleepMin: null, rhr: null }] });
+  for (const r of G.joinDays([{ date: null, steps: 4000, sleepMin: 400, rhr: null }, { date: '2026-12-26', steps: 9000, sleepMin: null, rhr: 58 }], '2026-12-26')) G.saveDay(s, r.date, r);
+  const g = s.garmin[0]; assert.deepEqual([s.garmin.length, g.hrv, g.steps, g.sleepMin, g.rhr], [1, 48, 9000, 400, 58]);
+  assert.equal(G.recovery(s, '2026-12-26').easy, false, 'no usual yet');
+  for (let i = 1; i <= 7; i++) G.saveDay(s, addDays('2026-12-26', -i), { rhr: 52 });
+  assert.match(G.recovery(s, '2026-12-26').say, /^Resting heart rate 6 above/); G.saveDay(s, '2026-12-26', { sleepMin: 300 });
+  assert.match(G.recovery(s, '2026-12-26').say, /^Under 6 hours of sleep, and resting heart rate 6/);
+  G.saveDay(s, '2026-12-25', { steps: null, sleepMin: null, rhr: null }, true); assert.equal(G.dayRow(s, '2026-12-25'), null, 'an emptied day goes');
+});

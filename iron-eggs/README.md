@@ -33,6 +33,10 @@ muscle group, then search. A session in History can be done again as a workout.
 **Exercise names:** `js/names.js` spots misspellings, uneven capitals, and opposite moves counted as one exercise. Nothing
 changes until it's accepted, and history and best lifts move with the name.
 
+**Garmin:** steps, sleep and resting heart rate from a Garmin Connect screenshot, or typed. `js/ocr.js` reads the words on
+the phone, and `js/garmin.js` matches each number to its title by position. Nothing is saved until it's checked. A short
+night, or a resting heart rate 5 above the 28-day usual, says to keep last time's weights. Garmin's calories are left out.
+
 **Weekly balance:** **Train → History** counts hard sets by muscle group (`js/balance.js`), against the programme's
 plan for that week. Each exercise counts once, for its main muscle, worked out from its name; one it can't place isn't
 counted until you set it. It warns when over 40% of 20 or more sets are arms, and late in the week when chest, back or
@@ -96,7 +100,7 @@ Photos stay in the browser database `gymfuel-photos`, shared with the current ap
 design. There is no client secret; access tokens stay in memory, and photo AI keys are kept out of the data and backups.
 
 ## Still only in the current app
-Diary and YouTube, Garmin, the fasting timer, gyms, tempo, the nutrition-label reader, recipe methods,
+Diary and YouTube, the fasting timer, gyms, tempo, the nutrition-label reader, recipe methods,
 share cards and Coach Mike. Their data is imported and kept.
 
 ## Tests

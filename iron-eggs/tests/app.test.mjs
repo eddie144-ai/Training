@@ -534,6 +534,26 @@ test('mid-workout: swap to a past exercise with undo, put one off, start now, re
   eq(errors, []); await ctx.close();
 });
 
+test('garmin: a screenshot is read on the phone, checked, saved, corrected and undone, and typing works offline', async () => {
+  const { ctx, page, errors } = await moved(); let asked = 0, up = true;
+  // Stands in for the reader: the same words and boxes the real one gives for a two-column screen.
+  const words = [['Yesterday', 440, 120, 40], ['Steps', 70, 570, 40], ['Sleep', 590, 570, 40], ['12,846', 70, 640, 60], ['5h', 590, 640, 60], ['48m', 680, 640, 60], ['Resting', 70, 880, 40], ['53', 70, 950, 60]].map(([text, x0, y0, h]) => ({ text, confidence: 90, bbox: { x0, y0, x1: x0 + text.length * h * 0.55, y1: y0 + h } }));
+  await ctx.route(/cdn\.jsdelivr\.net\/npm\/tesseract/, (r) => { asked += 1; return up ? r.fulfill({ contentType: 'text/javascript', body: `window.Tesseract={createWorker:async()=>({setParameters:async()=>{},recognize:async(c)=>({data:{words:c.width?${JSON.stringify(words)}:[]}})})}` }) : r.abort(); });
+  const pic = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 800; c.getContext('2d').fillRect(0, 0, 400, 800); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  const add = () => page.locator('[data-ch="gm-file"]').first().setInputFiles({ name: 'g.png', mimeType: 'image/png', buffer: pic }), box = (n) => page.locator(`[data-form="gm"] [name="${n}"]`);
+  up = false; await add(); await page.getByText('needs internet the first time').waitFor(); await btn(page, 'Close').click();
+  up = true; await add(); await box('steps').waitFor(); eq(asked, 2);
+  eq([await box('date').inputValue(), await box('h').inputValue(), await box('m').inputValue(), await box('rhr').inputValue(), await box('steps').inputValue()], ['2026-12-31', '5', '48', '53', '12846']);
+  eq((await state(page)).garmin.length, 0, 'nothing saved before the check'); await page.getByText('See the picture').click(); assert(await page.getByAltText('Your Garmin screenshot').isVisible(), 'the picture to check against'); await shot(page, 'sheet-garmin');
+  await box('date').fill('2027-01-01'); await box('steps').fill('13,000'); await btn(page, 'Save', true).click();
+  const g = (await state(page)).garmin; eq(g.map((x) => [x.date, x.steps, x.sleepMin, x.rhr]), [['2027-01-01', 13000, 348, 53]]);
+  assert(await page.getByText('Under 6 hours of sleep').isVisible(), 'advice on Today'); await shot(page, 'garmin-today');
+  await btn(page, 'Undo').click(); eq((await state(page)).garmin, []);
+  await btn(page, 'Type it in').click(); await box('rhr').fill('530'); await btn(page, 'Save', true).click(); await page.getByText('between 30 and 120').waitFor(); await box('rhr').fill('53'); await btn(page, 'Save', true).click();
+  await tab(page, 'Body'); await page.getByText('Averages for the last 7 days').waitFor(); await shot(page, 'garmin-body'); await page.getByText('Every day (1)').click(); await page.getByLabel(/^Delete Garmin/).click(); eq((await state(page)).garmin, []);
+  eq(errors, []); await ctx.close();
+});
+
 test('maximums show on each exercise and in History, and a record is called as you type', async () => {
   const { ctx, page, errors } = await moved();
   await tab(page, 'Train');
