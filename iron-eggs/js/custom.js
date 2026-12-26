@@ -90,6 +90,9 @@ export function parseWorkout(text) {
 }
 
 // Adds the days to "My workouts", leaving the programme in use alone. Returns the first new day.
+// A past session as a workout to do again: the same exercises, with the weights and reps you did.
+export const fromSession = (w) => ({ name: `${w.dayName || w.programName || 'Workout'}`.slice(0, 50), exercises: (w.entries || []).map((e) => ({ e, sets: (e.sets || []).filter((x) => x && !x.wu && (x.kg != null || x.reps != null || x.hold != null)) })).filter((x) => x.sets.length)
+  .map(({ e, sets }) => setPlan({ name: e.name, note: '', ss: false, tech: '' }, sets.map((x) => ({ kg: x.kg, reps: x.reps != null ? String(x.reps) : x.hold != null ? `${x.hold} s` : '' })))) });
 export function addWorkouts(s, days, name) {
   const prog = (s.programs[MINE] ||= { id: MINE, family: 'custom', name: 'My workouts', days: [], edited: true });
   const made = days.map((d) => ({ id: uid(), name: (d.name || String(name || '').trim() || 'My workout').slice(0, 60), exercises: d.exercises.map((e) => ({ id: uid(), libId: '', tech: '', ...e })) }));

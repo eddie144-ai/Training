@@ -5,6 +5,7 @@ import { addDays, uid, weekStart } from './util.js';
 
 export const MUSCLE_GROUPS = ['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core'];
 const OF = { chest: 'Chest', lats: 'Back', 'middle back': 'Back', 'lower back': 'Back', traps: 'Back', shoulders: 'Shoulders', quadriceps: 'Legs', hamstrings: 'Legs', glutes: 'Legs', calves: 'Legs', abductors: 'Legs', adductors: 'Legs', biceps: 'Arms', triceps: 'Arms', forearms: 'Arms', abdominals: 'Core' };
+export const groupOfMuscle = (m) => OF[m] || '';
 // First match wins, so the narrower names come first. What none of them match is left for you to set, not guessed.
 const RULES = [
   [/^(?!.*(reverse|rear|back)).*\b(fly|flys|flye|flyes|flies)\b|butterfly|floor press|dips? chest|flat bench cable/, 'Chest'],

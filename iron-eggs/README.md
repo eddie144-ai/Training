@@ -27,6 +27,12 @@ and `reps` are kept in step with it. It also takes typed or pasted text, or a ph
 (your own key). `js/custom.js` turns the lines into days, shown for checking before they're saved. They sit in a
 programme called My workouts and can be done any day without changing the one in use. The picture isn't kept.
 
+**Picking an exercise:** New workout, swapping and adding all use one list (`js/view-pick.js`): what you've done lately, then by
+muscle group, then search. A session in History can be done again as a workout.
+
+**Exercise names:** `js/names.js` spots misspellings, uneven capitals, and opposite moves counted as one exercise. Nothing
+changes until it's accepted, and history and best lifts move with the name.
+
 **Weekly balance:** **Train → History** counts hard sets by muscle group (`js/balance.js`), against the programme's
 plan for that week. Each exercise counts once, for its main muscle, worked out from its name; one it can't place isn't
 counted until you set it. It warns when over 40% of 20 or more sets are arms, and late in the week when chest, back or
