@@ -257,3 +257,12 @@ nav [aria-current] { color: var(--text); box-shadow: inset 0 3px 0 var(--yolk); 
 .gm div { display: flex; flex-direction: column; justify-content: space-between; }
 .gm dt { color: var(--muted); font-size: 14px; }
 .gm dd { margin: 0; font-size: 22px; font-weight: 700; }
+.gm.four { grid-template-columns: repeat(4, auto); }
+
+/* Barcode check */
+.verdict { display: grid; gap: 4px; background: var(--raise); border-radius: 10px; padding: 12px; border-left: 5px solid var(--line); }
+.verdict > b { font-size: 22px; line-height: 1.2; }
+.verdict.ok { border-left-color: var(--good); } .verdict.ok > b { color: var(--good); }
+.verdict.bad { border-left-color: var(--bad); color: var(--text); } .verdict.bad > b { color: var(--bad); }
+.verdict.warn { border-left-color: var(--yolk); } .verdict.warn > b { color: var(--yolk); }
+.verdict .muted b { color: inherit; }

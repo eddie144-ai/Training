@@ -634,3 +634,28 @@ test('garmin: a second picture adds to the day, other readings stay, and the adv
   assert.match(G.recovery(s, '2026-12-26').say, /^Under 6 hours of sleep, and resting heart rate 6/);
   G.saveDay(s, '2026-12-25', { steps: null, sleepMin: null, rhr: null }, true); assert.equal(G.dayRow(s, '2026-12-25'), null, 'an emptied day goes');
 });
+
+const Dy = await import('../js/dairy.js'), Pk = await import('../js/packet.js');
+test('no dairy: words that only look like dairy pass, and a packet is never called clear without a list', () => {
+  for (const x of ['Coconut milk', 'Peanut butter, cocoa butter', 'butter beans', 'cream of tartar', 'Butternut squash', 'Oat milk', '6 eggs and 250 g steak', 'dairy-free cheese style slices'.replace('cheese style ', '')]) assert.equal(Dy.dairyWord(x), '', x);
+  for (const [x, w] of [['Skyr', 'skyr'], ['Milk chocolate', 'milk'], ['skimmed MILK powder', 'milk'], ['Buttermilk', 'buttermilk'], ['Greek yoghurt', 'yoghurt'], ['whey powder', 'whey']]) assert.equal(Dy.dairyWord(x), w);
+  const m = (ingredients_text, more = {}) => Dy.milkIn({ ingredients_text, ...more });
+  assert.equal(m('Wheat, sugar', { allergens_tags: ['en:gluten', 'en:milk'] }), 'yes'); assert.equal(m('Wheat flour, milk powder, salt, may contain nuts'), 'yes');
+  assert.equal(m('Beef, salt. May contain milk and nuts.'), 'traces'); assert.equal(m('Beef, salt', { traces_tags: ['en:milk'] }), 'traces'); assert.equal(m('Beef, salt'), 'no');
+  assert.equal(m(''), 'unknown'); assert.equal(m('', { allergens_tags: [] }), 'unknown'); assert.equal(m('', { labels_tags: ['en:vegan'] }), 'no'); assert.equal(Dy.milkIn(null), 'unknown');
+});
+test('no dairy: recipes are swapped or hidden, plans avoid them, and nothing changes before the first day', () => {
+  const s = normalise({ settings: {}, chains: [{ id: 'weed', name: 'No weed', since: '2026-07-07', type: 'tap' }] }), made = Dy.setNoDairy(s, true, '2026-12-28');
+  assert.deepEqual([made.since, s.chains.length, Dy.noDairyOn(s, '2026-12-31'), Dy.noDairyOn(s, '2027-01-01')], ['2027-01-01', 2, false, true]);
+  const own = normalise({ settings: {}, chains: [{ id: 'x', name: 'No cows milk', since: '2027-01-03', type: 'tap' }] }); assert.equal(Dy.setNoDairy(own, true, '2026-12-28'), null); assert.deepEqual([own.settings.noDairy, own.chains.length], ['2027-01-03', 1], 'uses the chain already there');
+  const all = Rec.recipes(true), offered = Rec.findRecipes(all), full = Rec.recipes();
+  assert.equal(all.length, full.length, 'an old plan can still show what it holds'); assert.equal(offered.length, full.length - 9);
+  for (const r of offered) assert.equal(Dy.dairyWord([r.name, r.note, ...r.steps, ...r.lines.map((l) => l.name)].join('. ')), '', r.name);
+  assert.ok(full.some((r) => r.lines.some((l) => l.id === 'butter')), 'the usual list is untouched');
+  const bad = new Set(all.filter((r) => r.dairy).map((r) => r.id));
+  for (const style of ['gironda', 'dolce']) for (let i = 0; i < 12; i++) { const p = Day.planDay(normalise({ settings: {} }), '2027-01-05', { style, n: 4, targets: { kcal: 2400, p: 180 }, all }); assert.ok(p.meals.every((m) => !bad.has(m.recipe))); }
+});
+test('dripping on the plate counts, and a food is weighed against what is left of the day', () => {
+  assert.equal(B.plate({ meat: 'steak', amount: 250, eggs: 6, fat: 15 }).kcal, 1015); assert.equal(B.plateName({ meat: 'steak', amount: 250, eggs: 6, fat: 15 }), '250 g steak + 6 eggs + 15 g dripping');
+  assert.deepEqual(Pk.inTheDay({ kcal: 60, p: 11, c: 4, f: 0.2 }, 150, 80), { kcal: 90, p: 16.5, c: 6, f: 0.3, left: -10 });
+});

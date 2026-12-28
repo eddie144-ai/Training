@@ -49,6 +49,8 @@ catchUp();
 if (app.S) save(); // proves storage works before anything is typed
 render();
 takeShared();
+// "Scan a barcode" on the home screen icon's long-press menu.
+if (new URLSearchParams(location.search).has('scan')) { history.replaceState(null, '', location.pathname); if (app.S) document.querySelector('[data-act="scan"]')?.click(); }
 Backgrounds.next();
 Backgrounds.load().then(() => { if (ui.tab === 'more') render(); });
 Drive.start({

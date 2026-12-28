@@ -18,7 +18,7 @@ export function slotsFor(style, n, carb = false) {
 const add = (list) => list.reduce((t, m) => ({ kcal: t.kcal + m.kcal, p: t.p + m.p, c: t.c + m.c, f: t.f + m.f }), { kcal: 0, p: 0, c: 0, f: 0 });
 export const portion = (r, k) => ({ kcal: r.kcal * k, p: r.p * k, c: r.c * k, f: r.f * k });
 // Side dishes aren't a meal on their own, and a snack can be small.
-const pool = (all, style, slot) => all.filter((r) => r.style === style && r.meal === slot && (slot === 'Snack' || r.kcal >= 200));
+const pool = (all, style, slot) => all.filter((r) => !r.dairy && r.style === style && r.meal === slot && (slot === 'Snack' || r.kcal >= 200));
 
 // How far a set of meals is from what's left of the day. Lower is better.
 function miss(picks, goal, liking) {

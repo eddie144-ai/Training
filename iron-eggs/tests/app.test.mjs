@@ -534,6 +534,31 @@ test('mid-workout: swap to a past exercise with undo, put one off, start now, re
   eq(errors, []); await ctx.close();
 });
 
+test('no dairy: set ahead, changes recipes from its first day, and a barcode says yes, no or not known', async () => {
+  const { ctx, page, errors } = await moved({ time: '2026-12-30T12:00:00' }), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const nut = { 'energy-kcal_100g': 250, proteins_100g: 30, fat_100g: 12, carbohydrates_100g: 25 }; let asked = 0, up = true;
+  const list = { 50111111: { product_name: 'Jerky <hot>', nutriments: nut, serving_quantity: 40, ingredients_text: 'Beef, salt', allergens_tags: [] }, 50222222: { product_name: 'Cheese puffs', nutriments: nut, ingredients_text: 'Maize, whey powder', allergens_tags: ['en:milk'] }, 50333333: { product_name: 'Mystery bar', nutriments: nut }, 50444444: { product_name: 'No numbers', ingredients_text: 'Water' } };
+  await ctx.route(/openfoodfacts\.org/, (r) => { asked += 1; const p = list[r.request().url().match(/product\/(\d+)/)[1]]; return !up ? r.abort() : p ? r.fulfill({ headers: cors, json: { status: 1, product: p } }) : r.fulfill({ status: 404, headers: cors, json: { status: 0 } }); });
+  await tab(page, 'Food'); await btn(page, 'Recipes').click(); await page.locator('[data-ch="no-dairy"]').check();
+  await page.getByText('No dairy starts 1 Jan, and its chain is on Today').waitFor(); await page.locator('[data-in="rec-q"]').fill('omelette'); await page.getByText('Ham and cheese omelette').waitFor();
+  await ctx.clock.setFixedTime(new Date('2027-01-01T12:00:00Z')); await page.reload();
+  await page.getByText('No dairy').first().waitFor(); eq((await state(page)).chains.filter((c) => /dairy/i.test(c.name)).map((c) => c.since), ['2027-01-01']);
+  await tab(page, 'Food'); await btn(page, 'Recipes').click(); await page.locator('[data-in="rec-q"]').fill('omelette'); await page.getByText('Ham omelette').waitFor(); eq(await page.getByText('Ham and cheese omelette').count(), 0); await shot(page, 'nodairy');
+  await tab(page, 'Today'); await btn(page, 'Scan a barcode').click();
+  const look = async (c) => { await page.locator('[data-form="code"] input').fill(c); await btn(page, 'Look up').click(); }, says = () => page.locator('.verdict > b').innerText();
+  await look('50222222'); await page.locator('.verdict').waitFor(); eq(await says(), '✕ Has dairy'); await shot(page, 'sheet-scan-bad'); await btn(page, 'Scan another').click();
+  await look('50333333'); await page.locator('.verdict').waitFor(); eq(await says(), '? Dairy not known'); await btn(page, 'Scan another').click();
+  await look('50444444'); await page.getByText('No calories are listed').waitFor(); await btn(page, 'Scan another').click();
+  await look('50999999'); await page.getByText('isn\'t in the food list').waitFor(); await page.getByRole('dialog').getByRole('button', { name: 'Type it in' }).waitFor();
+  await look('50111111'); await page.locator('.verdict').waitFor(); eq(await says(), '✓ No dairy listed'); eq(await page.getByLabel('Grams eaten').inputValue(), '40'); assert(await page.getByText('100 kcal').isVisible()); await shot(page, 'sheet-scan-ok');
+  await page.getByLabel('Grams eaten').fill('100'); await page.getByText('More carbs than your 20 g').waitFor(); await btn(page, 'Close').click(); eq((await state(page)).meals.filter((m) => /Jerky/.test(m.name)).length, 0, 'checking logs nothing');
+  const n = asked; up = false; await page.goto(`${NEW}?scan=1`); await look('50111111'); await page.locator('.verdict').waitFor(); eq(asked, n, 'known foods work with no signal');
+  await btn(page, 'Add to the log').click(); eq((await state(page)).meals.at(-1).kcal, 100);
+  await btn(page, /^Change amounts: 250 g steak/).first().click(); for (let i = 0; i < 3; i++) await btn(page, 'More dripping or lard').click(); await shot(page, 'sheet-dripping'); await btn(page, 'Add to the log').click();
+  eq([(await state(page)).meals.at(-1).name, (await state(page)).meals.at(-1).kcal], ['250 g steak + 6 eggs + 15 g dripping', 1015]);
+  eq(errors, []); await ctx.close();
+});
+
 test('garmin: a screenshot is read on the phone, checked, saved, corrected and undone, and typing works offline', async () => {
   const { ctx, page, errors } = await moved(); let asked = 0, up = true;
   // Stands in for the reader: the same words and boxes the real one gives for a two-column screen.
