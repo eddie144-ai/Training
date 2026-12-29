@@ -109,9 +109,11 @@ export function recordText(s, name, sets) {
 }
 export const shownName = (e, dr) => String(dr?.swap?.name || '').trim() || e.name;
 
-export function restSeconds(s, name) {
+// Your own choice for an exercise first, then what the workout asks for, then your usual.
+export function restSeconds(s, name, asked) {
   const v = Number(s.settings.restByName?.[historyKey(s, name)]);
   if (Session.REST_CHOICES.includes(v)) return v;
+  if (Session.REST_CHOICES.includes(asked)) return asked;
   const d = Number(s.settings.restSec);
   return Session.REST_CHOICES.includes(d) ? d : Session.DEFAULT_REST;
 }

@@ -559,6 +559,22 @@ test('no dairy: set ahead, changes recipes from its first day, and a barcode say
   eq(errors, []); await ctx.close();
 });
 
+test('browse: each programme on its own card, one workout for today, and a new programme to follow', async () => {
+  const { ctx, page, errors } = await moved({ time: '2027-01-05T12:00:00' }), prog = (n) => page.getByRole('region', { name: n });
+  await tab(page, 'Train'); await btn(page, 'Browse', true).click(); assert(await page.locator('.prog').count() >= 20); eq(await page.locator('.progbody').count(), 1, 'only the one in use starts open'); await shot(page, 'browse'); 
+  await btn(page, 'Quick or away', true).click(); await prog('Half an Hour').locator('.proghead').click(); await shot(page, 'browse-quick'); eq(Object.keys((await state(page)).programs).some((k) => k.startsWith('r-')), false, 'looking saves nothing');
+  await prog('Half an Hour').getByRole('button', { name: 'Upper body' }).click(); await shot(page, 'sheet-workout'); await btn(page, 'Do this workout').click();
+  await page.getByRole('heading', { name: 'Upper body' }).waitFor(); eq(await page.locator('.exno').first().innerText(), '1 of 4');
+  await page.locator('.ex').first().locator('[data-k="kg"]').first().fill('60'); await page.locator('.ex').first().locator('[data-k="reps"]').first().fill('8'); await shot(page, 'browse-doing');
+  await page.reload(); await tab(page, 'Train'); await page.getByRole('heading', { name: 'Upper body' }).waitFor(); await btn(page, 'Complete session').click();
+  let s = await state(page); eq([s.workouts.at(-1).programName, s.workouts.at(-1).entries.length, s.settings.family], ['Half an Hour', 1, 'cycle']);
+  await tab(page, 'Train'); await page.getByText('My 4-Week Program').first().waitFor();
+  await btn(page, 'Browse workouts').click(); await btn(page, 'Strength', true).click(); await prog('PHUL').locator('.proghead').click(); await btn(page, 'Use this programme').click(); await page.getByRole('heading', { name: 'Upper power' }).waitFor();
+  s = await state(page); eq([s.settings.family, s.settings.active.ready, s.settings.active.cycle], ['ready', 'r-phul', 'my4week']);
+  await btn(page, 'Browse workouts').click(); await btn(page, 'All', true).click(); await prog('Short Extras').locator('.proghead').click(); await prog('Short Extras').getByRole('button', { name: 'Core' }).click(); await btn(page, 'Copy to My workouts').click();
+  s = await state(page); eq(Object.values(s.programs).find((p) => p.name === 'My workouts').days.at(-1).name, 'Core'); eq(errors, []); await ctx.close();
+});
+
 test('garmin: a screenshot is read on the phone, checked, saved, corrected and undone, and typing works offline', async () => {
   const { ctx, page, errors } = await moved(); let asked = 0, up = true;
   // Stands in for the reader: the same words and boxes the real one gives for a two-column screen.

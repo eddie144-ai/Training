@@ -266,3 +266,25 @@ nav [aria-current] { color: var(--text); box-shadow: inset 0 3px 0 var(--yolk); 
 .verdict.bad { border-left-color: var(--bad); color: var(--text); } .verdict.bad > b { color: var(--bad); }
 .verdict.warn { border-left-color: var(--yolk); } .verdict.warn > b { color: var(--yolk); }
 .verdict .muted b { color: inherit; }
+
+/* Workouts, kept apart: one colour a programme, one card a programme, one tile a workout */
+.c0 { --c: #f2ae1c; } .c1 { --c: #ff7a59; } .c2 { --c: #4fb3ff; } .c3 { --c: #63c08a; } .c4 { --c: #c792ff; } .c5 { --c: #b6e34b; } .c6 { --c: #3fd0c9; } .c7 { --c: #ff8fb8; }
+.prog { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--c); border-radius: 14px; overflow: hidden; }
+.proghead { width: 100%; background: none; border-radius: 0; padding: 14px; display: flex; gap: 12px; text-align: left; justify-content: flex-start; line-height: 1.35; }
+.proghead b { display: block; font-size: 19px; line-height: 1.25; }
+.proghead .soft { font-weight: 400; font-size: 15px; }
+.chev { font-size: 26px; color: var(--c); flex: none; }
+.progbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 14px 14px; }
+.progbody p, .progbody h3 { margin: 0; }
+.wktile { width: 100%; display: flex; gap: 12px; align-items: center; justify-content: flex-start; text-align: left; line-height: 1.35; padding: 12px; background: var(--raise); }
+.wktile .grow { display: grid; }
+.wktile .soft, .wktile .muted { font-weight: 400; font-size: 14px; }
+.no { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #14181b; font-weight: 800; }
+.wkpeek { display: grid; border-left: 6px solid var(--c); padding: 4px 0 4px 12px; }
+.wkpage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wkhead { border-top: 6px solid var(--c); }
+.wkpage .ex { border: 1px solid var(--line); border-left: 6px solid var(--c); margin-top: 6px; }
+.wkpage .ex.ss { border-bottom: 3px solid var(--yolk); }
+.exno { margin: 4px 0 -6px; font-size: 14px; color: var(--muted); }
+.exno b { color: var(--c); font-size: 18px; }
+.seg:has([data-act="br-kind"]) button { flex: 1 1 30%; }

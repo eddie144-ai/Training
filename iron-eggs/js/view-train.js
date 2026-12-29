@@ -13,6 +13,8 @@ import { balanceCard, balanceLine, evenCard } from './view-balance.js';
 import { fillable, planText, withoutKg } from './plan.js';
 import { nextKg, nextLift } from './next.js';
 import { planCards } from './view-plan.js';
+import { viewBrowse } from './view-browse.js';
+import { colourOf } from './workouts.js';
 import { liftChart } from './charts.js';
 import { Drive } from './drive.js';
 
@@ -26,7 +28,10 @@ export function current() {
   // The programme in use, then your own workouts. One of those can be done any day without changing programme.
   const prog = activeProgram(S()), mine = S().programs[MINE], all = [prog, ...(mine && mine !== prog ? [mine] : [])];
   const find = (test) => { for (const p of all) { const day = p.days.find((d) => test(p, d)); if (day) return { prog: p, day }; } return null; };
-  return find((p, d) => d.id === ui.dayId) || find((p, d) => started(p.id, d.id)) || { prog, day: nextDay(S(), prog) };
+  // A workout picked from another programme for today: by its id, or because it was started in the last 12 hours.
+  const others = Object.values(S().programs).filter((p) => !all.includes(p)), going = (p, d) => Date.now() - (app.drafts[draftKey(p.id, d.id)]?._session?.startedAt || 0) < 432e5;
+  const once = (test) => { for (const p of others) { const day = p.days.find((d) => test(p, d)); if (day) return { prog: p, day }; } return null; };
+  return find((p, d) => d.id === ui.dayId) || (ui.dayId && once((p, d) => d.id === ui.dayId)) || find(going) || once(going) || find((p, d) => started(p.id, d.id)) || { prog, day: nextDay(S(), prog) };
 }
 export function started(pid, did) {
   const d = app.drafts[draftKey(pid, did)];
@@ -70,7 +75,7 @@ const pr = '<span class="pr">PR</span>';
 const beaten = (e, dr) => recordText(S(), shownName(e, dr), readSets({ sets: dr?.sets }, logMode(e)));
 
 // ---- one exercise
-function exercise(prog, day, e, draft, maxes) {
+function exercise(prog, day, e, draft, maxes, i, all) {
   const dr = draft[e.id] || {}, name = shownName(e, dr), mode = logMode(e), tech = techOf(e), last = lastFor(S(), name), key = historyKey(S(), name), max = maxes[key], top = topSet(last?.sets), record = beaten(e, dr);
   const plan = dr.swap ? withoutKg(e) : e.plan, canFill = !dr.only && plan?.some((x) => { const f = fillable(x); return f.kg || f.reps; });
   const lift = dr.only ? null : nextLift(S(), { ...e, plan }, name, today());
@@ -79,8 +84,8 @@ function exercise(prog, day, e, draft, maxes) {
   const box = (i, k, label) => { const hint = plan?.[Math.min(i, plan.length - 1)]?.[k] || (k === 'kg' && lift ? nextKg(lift, i) : last?.sets[i]?.[k] ?? last?.sets[last.sets.length - 1]?.[k]); return `<label class="set"><input data-in="set" ${ref} data-i="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" placeholder="${hint == null ? '' : typeof hint === 'number' ? fmt(hint) : esc(hint)}" value="${esc(dr.sets?.[i]?.[k] ?? '')}" aria-label="${esc(name)}, set ${i + 1}, ${label}"><span>${label}</span></label>`; };
   const cols = { singles: [['kg', 'kg']], hold: [['kg', 'kg'], ['hold', 'sec']], failhold: [['kg', 'kg'], ['reps', 'reps'], ['hold', 'sec']] }[mode] || [['kg', 'kg'], ['reps', 'reps']];
   const rows = Array.from({ length: n }, (_, i) => { const warm = !!dr.sets?.[i]?.wu; return `<div class="setrow c${cols.length}"><button class="setno" data-act="warm" ${ref} data-i="${i}" aria-pressed="${warm}" aria-label="Set ${i + 1}, mark as warm-up">${warm ? 'W' : i + 1}</button>${cols.map(([k, t]) => box(i, k, t)).join('')}</div>`; }).join('');
-  const sec = restSeconds(S(), name);
-  return `<article class="ex ${e.ss ? 'ss' : ''}">
+  const sec = restSeconds(S(), name, e.rest);
+  return `<article class="ex ${e.ss ? 'ss' : ''}"><p class="exno"><b>${i + 1}</b> of ${all}</p>
     <div class="exhead"><div class="extext"><button class="exname" data-act="swap" ${ref}><b>${esc(name)}</b><span>Swap</span></button>
     <p class="muted">${dr.only ? `${plural(dr.only, 'set')} done, then swapped` : esc(planText({ ...e, plan }))}${dr.swap ? ` · today only, instead of ${esc(e.name)}` : ''}${e.swappedFrom ? ` · took over from ${esc(e.swappedFrom)}` : e.flash ? ' · this workout only' : ''}${tech ? `<br><b>${esc(tech.name)}:</b> ${esc(tech.summary)}` : ''}${e.note ? `<br>${esc(e.note)}` : ''}${e.ss ? '<br>Superset: go straight to the next one' : ''}</p>
     ${last ? `<p>${last.start ? 'Start from' : 'Last time'} <b>${last.sets.map(setText).join(', ')}</b> <span class="muted">${fmtDate(last.date)}</span></p>` : ''}${lift ? `<p class="next ${lift.move}">${{ up: '↑ Go up to', down: '↓ Drop to', same: 'Stay at', start: 'Start at' }[lift.move]} <b>${fmt(lift.kg)} kg</b> <span class="muted">${esc(lift.why)}</span></p>` : ''}</div>${max || top ? plate(key, name, max, top, !!record) : ''}</div>
@@ -92,19 +97,24 @@ function exercise(prog, day, e, draft, maxes) {
   </article>`;
 }
 
-const dayOptions = (p, day, next) => p.days.map((d) => `<option value="${esc(d.id)}" ${d.id === day.id ? 'selected' : ''}>${esc(d.name)}${d.group ? `, ${esc(d.group)}` : ''}${d.id === next?.id ? ' (next)' : ''}</option>`).join('');
+// Days with a phase, such as "Weeks 1-2", are listed under it.
+const dayOptions = (p, day, next) => {
+  const one = (d) => `<option value="${esc(d.id)}" ${d.id === day.id ? 'selected' : ''}>${esc(d.name)}${d.id === next?.id ? ' (next)' : ''}</option>`, groups = [...new Set(p.days.map((d) => d.group || ''))];
+  return groups.map((g) => { const list = p.days.filter((d) => (d.group || '') === g).map(one).join(''); return g ? `<optgroup label="${esc(g)}">${list}</optgroup>` : list; }).join('');
+};
 function viewWorkout() {
   const { prog, day } = current();
   if (!day) return card(prog.name, '<p>This programme has no days yet.</p><button data-act="programmes">Change programme</button>');
   const draft = app.drafts[draftKey(prog.id, day.id)] || {}, sess = draft._session || {};
   const inUse = activeProgram(S()), mine = S().programs[MINE], next = nextDay(S(), inUse), maxes = maximums(S());
-  return `${PLATE_DEFS}<div class="clockbar" id="clockbar"><div><span class="muted">Session</span><b id="clock">0:00</b></div><div><span class="muted">Rest</span><b id="rest-clock">—</b></div><button class="quiet" data-act="rest-stop" id="rest-stop" hidden>Skip rest</button></div>
-  ${card(day.name, `<label class="field">Day<select data-ch="day">${dayOptions(inUse, day, next)}${mine && mine !== inUse ? `<optgroup label="My workouts">${dayOptions(mine, day)}</optgroup>` : ''}</select></label>
-    <div class="row wrap"><button data-act="wk-new">+ New workout</button><button data-act="edit-day">Edit this day</button><button data-act="programmes">Change programme</button></div>`, esc(prog.name))}
+  const other = prog !== inUse && prog !== mine;
+  return `<div class="wkpage c${colourOf(S(), prog.id)}">${PLATE_DEFS}<div class="clockbar" id="clockbar"><div><span class="muted">Session</span><b id="clock">0:00</b></div><div><span class="muted">Rest</span><b id="rest-clock">—</b></div><button class="quiet" data-act="rest-stop" id="rest-stop" hidden>Skip rest</button></div>
+  ${card(day.name, `<label class="field">Workout<select data-ch="day">${other ? `<optgroup label="${esc(prog.name)}, today only">${dayOptions(prog, day)}</optgroup>` : ''}${dayOptions(inUse, day, next)}${mine && mine !== inUse ? `<optgroup label="My workouts">${dayOptions(mine, day)}</optgroup>` : ''}</select></label>
+    <div class="row wrap"><button data-act="wk-new">+ New workout</button><button data-act="edit-day">Edit this day</button><button data-act="programmes">Browse workouts</button></div>`, esc(prog.name), 'wkhead')}
   ${started(prog.id, day.id) ? '' : namesCard()}${todaysList(day, draft).length ? '' : card('Nothing in it yet', '<p>Add your first exercise below. What you add is kept in this workout for next time.</p>')}
-  ${todaysList(day, draft).map((e) => exercise(prog, day, e, draft, maxes)).join('')}
+  ${todaysList(day, draft).map((e, i, l) => exercise(prog, day, e, draft, maxes, i, l.length)).join('')}
   <button data-act="add-ex">+ Add an exercise</button>
-  ${card('Finish', `${seg('feel', [[1, 'Rough'], [2, 'Hard'], [3, 'OK'], [4, 'Good'], [5, 'Great']], sess.feel, 'How it felt')}<input data-in="sess-note" placeholder="Session note" aria-label="Session note" value="${esc(sess.note || '')}"><button class="primary" data-act="complete">Complete session</button>${started(prog.id, day.id) ? '<button class="quiet" data-act="clear">Clear this session</button>' : ''}`)}`;
+  ${card('Finish', `${seg('feel', [[1, 'Rough'], [2, 'Hard'], [3, 'OK'], [4, 'Good'], [5, 'Great']], sess.feel, 'How it felt')}<input data-in="sess-note" placeholder="Session note" aria-label="Session note" value="${esc(sess.note || '')}"><button class="primary" data-act="complete">Complete session</button>${started(prog.id, day.id) ? '<button class="quiet" data-act="clear">Clear this session</button>' : ''}`)}</div>`;
 }
 const ids = () => { const { prog, day } = current(); return [prog.id, day.id]; };
 const row = (eid) => (draftOf(...ids())[eid] ||= {});
@@ -138,7 +148,7 @@ function startRest(eid) {
   const [p, d] = ids(), { ex } = findExercise(S(), app.drafts, p, d, eid);
   if (!ex) return;
   const x = begin();
-  x.restEnd = Session.restEndsAt(Date.now(), restSeconds(S(), shownName(ex, app.drafts[draftKey(p, d)]?.[eid])));
+  x.restEnd = Session.restEndsAt(Date.now(), restSeconds(S(), shownName(ex, app.drafts[draftKey(p, d)]?.[eid]), ex.rest));
   x.restAlerted = false;
   saveDrafts(); tick();
   navigator.wakeLock?.request('screen').then((l) => { lock = l; }, () => {});
@@ -290,16 +300,8 @@ const best = () => Object.fromEntries(Object.entries(maximums(S())).map(([k, r])
 
 // ---- programmes
 on({
-  programmes: () => {
-    const now = activeProgram(S()).id;
-    sheet('Programmes', `${Object.values(S().programs).map((p) => `<button class="alt" data-act="prog" data-id="${esc(p.id)}" ${p.id === now ? 'aria-current="true"' : ''}><b>${esc(p.name)}</b><span class="muted">${plural(p.days.length, 'day')}${p.id === now ? ' · in use' : ''}</span></button>`).join('')}<label class="field">4-week cycle started<input type="date" data-ch="cycle" value="${esc(S().settings.cycleStart)}"></label>`);
-  },
-  prog: (el) => { const p = S().programs[el.dataset.id], st = S().settings; st.family = p.family; if (p.family === 'hit') st.tier = p.tier || 'intermediate'; st.active[p.family] = p.id; ui.dayId = null; save(); closeSheet(); render(); },
   'edit-day': () => drawDay(),
   'day-add': () => openPicker({ program: true }),
-});
-onChange({
-  cycle: (el) => { if (el.value) { S().settings.cycleStart = el.value; save(); render(); } },
 });
 function drawDay() {
   const { prog, day } = current(), mine = prog.id === MINE;
@@ -335,7 +337,7 @@ on({
   'session-del': (el) => ask('Delete this session from your history?', 'Delete', () => { S().workouts = S().workouts.filter((w) => w.id !== el.dataset.id); save(); render(); }, true),
   'train-tab': (el) => { ui.train = el.dataset.v; render(); },
 });
-export const viewTrain = () => `${seg('train-tab', [['log', 'Workout'], ['history', 'History'], ['videos', 'Videos']], ui.train, 'Train')}${{ log: viewWorkout, history: viewHistory, videos: viewVideos }[ui.train]()}`;
+export const viewTrain = () => `${seg('train-tab', [['log', 'Workout'], ['browse', 'Browse'], ['history', 'History'], ['videos', 'Videos']], ui.train, 'Train')}${{ log: viewWorkout, browse: viewBrowse, history: viewHistory, videos: viewVideos }[ui.train]()}`;
 
 // ---- on Today
 export function workoutCard() {

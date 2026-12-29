@@ -31,7 +31,7 @@ setPainter(() => {
   $('view').innerHTML = (TABS.find(([k]) => k === ui.tab) || TABS[0])[2]();
   if (ui.tab === 'body') afterBody();
   tick();
-  Backgrounds.on(ui.tab === 'train' && ui.train !== 'log' ? ui.train : ui.tab === 'food' && ui.food === 'recipes' ? 'recipes' : ui.tab);
+  Backgrounds.on(ui.tab === 'train' && !['log', 'browse'].includes(ui.train) ? ui.train : ui.tab === 'food' && ui.food === 'recipes' ? 'recipes' : ui.tab);
   window.scrollTo(0, shown === ui.tab ? y : 0);
   shown = ui.tab;
 });

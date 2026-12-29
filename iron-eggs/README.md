@@ -33,6 +33,9 @@ muscle group, then search. A session in History can be done again as a workout.
 **Exercise names:** `js/names.js` spots misspellings, uneven capitals, and opposite moves counted as one exercise. Nothing
 changes until it's accepted, and history and best lifts move with the name.
 
+**Workouts:** `js/workouts.js` holds ready-made programmes. One is copied into your data only when you do a workout from it
+or follow it. Train > Browse shows every programme on its own card with its own colour.
+
 **No dairy:** `js/dairy.js`. Set ahead of time from Recipes or Plan. Recipes swap butter for dripping and milk for almond
 milk, drop cheese where the dish still works, and hide the rest. It adds a No dairy chain.
 

@@ -659,3 +659,20 @@ test('dripping on the plate counts, and a food is weighed against what is left o
   assert.equal(B.plate({ meat: 'steak', amount: 250, eggs: 6, fat: 15 }).kcal, 1015); assert.equal(B.plateName({ meat: 'steak', amount: 250, eggs: 6, fat: 15 }), '250 g steak + 6 eggs + 15 g dripping');
   assert.deepEqual(Pk.inTheDay({ kcal: 60, p: 11, c: 4, f: 0.2 }, 150, 80), { kcal: 90, p: 16.5, c: 6, f: 0.3, left: -10 });
 });
+
+const Wk = await import('../js/workouts.js');
+test('ready-made workouts: every exercise is known, none is saved until used, and a one-off keeps your programme', () => {
+  const s = normalise({ settings: {} }); T.ensurePrograms(s, PROGRAM_TEMPLATES);
+  const before = Object.keys(s.programs).length, all = Wk.shelf(s, T.activeProgram(s)), ready = all.filter((p) => p.family === 'ready');
+  assert.equal(Object.keys(s.programs).length, before); assert.equal(all[0].id, 'my4week'); assert.equal(new Set(all.map((p) => p.id)).size, all.length);
+  assert.equal(ready.length, Wk.READY.length); const ids = ready.flatMap((p) => p.days.flatMap((d) => [d.id, ...d.exercises.map((e) => e.id)])); assert.equal(new Set(ids).size, ids.length);
+  for (const p of ready) for (const d of p.days) {
+    for (const e of d.exercises) { assert.ok(Bal.groupFor(s, e.name), `${e.name} has a muscle group`); assert.ok([60, 90, 120, 180].includes(e.rest), e.name); }
+    const z = Wk.sizeUp(s, d); assert.ok(z.sets > 0 && z.mins >= 10 && z.mins <= 90, `${p.name}, ${d.name}: ${z.mins} min`);
+  }
+  assert.ok(Wk.sizeUp(s, ready.find((p) => p.id === 'r-short').days[0]).mins <= 30);
+  Wk.keep(s, 'r-phul'); assert.equal(T.activeProgram(s).id, 'my4week', 'doing one workout changes nothing else');
+  s.settings.family = 'ready'; s.settings.active.ready = 'r-phul'; const p = T.activeProgram(s); assert.equal(p.id, 'r-phul'); assert.equal(T.nextDay(s, p, '2027-01-04').name, 'Upper power');
+  s.workouts.push({ id: 'w', date: '2027-01-04', at: '2027-01-04T10:00:00Z', programId: 'r-phul', dayId: p.days[3].id, entries: [] }); assert.equal(T.nextDay(s, p, '2027-01-05').name, 'Upper power');
+  assert.equal(T.restSeconds(s, 'Bench Press', 180), 180); const list = Wk.shelf(s, p); list.slice(1).forEach((x, i) => { if (x.family === 'ready' && list[i].family === 'ready' && i > 0 && x.id !== 'r-park') assert.notEqual(Wk.colourOf(s, x.id), Wk.colourOf(s, list[i].id)); });
+});
