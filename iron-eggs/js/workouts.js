@@ -37,6 +37,16 @@ export const READY = [
     day('Back', 120, ['Dumbbell Pullover', 1, '8–10'], ['Close-Grip Lat Pulldown', 1, '6–8'], ['Barbell Bent-Over Row', 1, '6–8'], ['Seated Cable Row', 1, '6–8'], ['Reverse Pec-Deck Flye', 1, '8–10'], ['Barbell Deadlift', 1, '6–8', 'Stop before your back rounds']),
     day('Chest and biceps', 120, ['Incline Barbell Press', 1, '6–8'], ['Machine Chest Press', 1, '6–8'], ['Dumbbell Flye', 1, '8–10'], ['Cable Crossover', 1, '10–12'], ['Incline Dumbbell Curl', 1, '6–8'], ['Barbell Curl', 1, '6–8']),
     day('Legs', 120, ['Leg Extension', 1, '10–15'], ['Leg Press', 1, '10–12'], ['Hack Squat', 1, '8–12'], ['Lying Leg Curl', 1, '8–10'], ['Romanian Deadlift', 1, '8–10'], ['Standing Calf Raise', 1, '10–12'])),
+  P('swings', 'kettle', 'Swings and Get-Ups', 'In the style of Pavel Tsatsouline\'s Simple & Sinister', 'A hundred one-arm swings and ten get-ups. Learn both slowly before you go heavier: 16 to 24 kg is plenty to start the swings, and lighter for the get-ups.',
+    day('Swings and get-ups', 60, ['Goblet Squat', 3, '5', 'Warm-up. Light, and sit deep'], ['One-Arm Kettlebell Swings', 10, '10', 'Change hands each set. Snap the hips, flat back'], ['Kettlebell Turkish Get-Up', 10, '1', 'Change sides each set. Slow, eyes on the bell'])),
+  P('armor', 'kettle', 'Armor Building', 'Dan John\'s complex, as commonly published', 'Two kettlebells. One round is 2 cleans, 1 press and 3 front squats without putting them down. Rest as you need, then go again. Add a round when all five feel easy.',
+    day('Armor building complex', 120, ['Two-Arm Kettlebell Clean', 5, '2', '', { ss: true }], ['Two-Arm Kettlebell Military Press', 5, '1', '', { ss: true }], ['Front Squats With Two Kettlebells', 5, '3', 'Then rest'])),
+  P('onebell', 'kettle', 'One Kettlebell', 'Written for this app', 'The whole body with a single kettlebell, at home or in a corner of the gym. Do A and B on different days.',
+    day('Kettlebell A', 90, ['Goblet Squat', 4, '8–12'], ['One-Arm Kettlebell Press', 4, '5–8/side'], ['One-Arm Kettlebell Row', 4, '8–12/side'], ['Kettlebell Swing', 5, '15'], ['Suitcase Carry', 3, '30 m/side', 'Stand tall. Don\'t lean']),
+    day('Kettlebell B', 90, ['Kettlebell Romanian Deadlift', 4, '10–12'], ['One-Arm Kettlebell Floor Press', 4, '8–12/side'], ['Kettlebell Reverse Lunge', 3, '8/side'], ['One-Arm Kettlebell Clean', 4, '6/side'], ['Kettlebell Halo', 2, '8 each way'])),
+  P('bellfinish', 'kettle', 'Kettlebell Finishers', 'Written for this app', 'Ten to twenty minutes after weights, or on a day off. Skip the swings the day before deadlifts.',
+    day('Swing finisher', 60, ['Kettlebell Swing', 8, '15', 'Stop if your back starts doing the work']),
+    day('Bell and core', 60, ['Kettlebell Turkish Get-Up', 4, '1/side'], ['Kettlebell Windmill', 3, '5/side', 'Light'], ['Suitcase Carry', 3, '30 m/side'])),
   P('short', 'quick', 'Half an Hour', 'Written for this app', 'For days when it\'s this or nothing. Pairs marked superset go back to back.',
     day('Upper body', 60, ['Bench Press', 3, '6–10', '', { ss: true }], ['Seated Cable Row', 3, '8–12'], ['Overhead Dumbbell Press', 2, '8–12', '', { ss: true }], ['Lat Pulldown', 2, '8–12']),
     day('Lower body', 60, ['Leg Press', 3, '8–12'], ['Romanian Deadlift', 3, '8–10'], ['Standing Calf Raise', 2, '12–15', '', { ss: true }], ['Hanging Knee Raise', 2, '10–15']),
@@ -51,7 +61,7 @@ export const READY = [
     day('Core', 60, ['Hanging Knee Raise', 3, '10–15'], ['Cable Crunch', 3, '10–15'], ['Side Plank', 2, '30–45 s/side']),
     day('Calves', 60, ['Standing Calf Raise', 4, '10–15'], ['Seated Calf Raise', 3, '12–20'])),
 ];
-export const KINDS = { mine: 'Mine', strength: 'Strength', size: 'Size', hard: 'One hard set', quick: 'Quick or away' };
+export const KINDS = { mine: 'Mine', strength: 'Strength', size: 'Size', hard: 'One hard set', kettle: 'Kettlebell', quick: 'Quick or away' };
 export const kindOf = (p) => p.kind || (p.id === MINE ? 'mine' : p.family === 'hit' ? 'hard' : 'size');
 
 // Everything on offer: the programme in use, then your own workouts, then the rest. A saved copy stands in for its original.

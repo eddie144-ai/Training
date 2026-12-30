@@ -17,6 +17,9 @@ const RULES = [
   [/pull ?over.*press/, 'Chest'],
   [/pull ?down.*curl|curl|bicep|forearm|wrist|zottman|preacher/, 'Arms'],
   [/deadlift|\brows?\b|rowing|pull ?down|pull ?ups?\b|chin ?ups?\b|shrug|\blats?\b|pull ?over|back ext|hyperext/, 'Back'],
+  [/turkish|\bget ?ups?\b|snatch|thruster|\bjerks?\b/, 'Shoulders'],
+  [/kettlebell.*\bcleans?$/, 'Legs'],
+  [/windmill|suitcase/, 'Core'],
   [/bench|chest|\bpecs?\b|\bfl(y|ye|ys|yes|ies)\b|push ?ups?\b|press up|floor press|incline.*press|decline.*press|cable cross/, 'Chest'],
 ];
 const plain = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\biso lateral\b/, '').trim();

@@ -288,3 +288,4 @@ nav [aria-current] { color: var(--text); box-shadow: inset 0 3px 0 var(--yolk); 
 .exno { margin: 4px 0 -6px; font-size: 14px; color: var(--muted); }
 .exno b { color: var(--c); font-size: 18px; }
 .seg:has([data-act="br-kind"]) button { flex: 1 1 30%; }
+.seg [data-act="br-kind"][data-v=""] { flex-basis: 100% !important; }

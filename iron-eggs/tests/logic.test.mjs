@@ -667,7 +667,7 @@ test('ready-made workouts: every exercise is known, none is saved until used, an
   assert.equal(Object.keys(s.programs).length, before); assert.equal(all[0].id, 'my4week'); assert.equal(new Set(all.map((p) => p.id)).size, all.length);
   assert.equal(ready.length, Wk.READY.length); const ids = ready.flatMap((p) => p.days.flatMap((d) => [d.id, ...d.exercises.map((e) => e.id)])); assert.equal(new Set(ids).size, ids.length);
   for (const p of ready) for (const d of p.days) {
-    for (const e of d.exercises) { assert.ok(Bal.groupFor(s, e.name), `${e.name} has a muscle group`); assert.ok([60, 90, 120, 180].includes(e.rest), e.name); }
+    for (const e of d.exercises) { assert.ok(Bal.groupFor(s, e.name), `${e.name} has a muscle group`); assert.deepEqual(Names.tidyName(e.name), { name: e.name, spelt: false }); assert.ok([60, 90, 120, 180].includes(e.rest), e.name); }
     const z = Wk.sizeUp(s, d); assert.ok(z.sets > 0 && z.mins >= 10 && z.mins <= 90, `${p.name}, ${d.name}: ${z.mins} min`);
   }
   assert.ok(Wk.sizeUp(s, ready.find((p) => p.id === 'r-short').days[0]).mins <= 30);
