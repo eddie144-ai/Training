@@ -3,14 +3,18 @@
 import { app, save } from './store.js';
 import { $, S, ask, card, closeSheet, field, meter, on, onChange, onInput, onSubmit, render, sheet, toast, ui } from './ui.js';
 import { addDays, esc, fmt, fmtDate, nowOn, num, plural, round1, shortDate, today, uid } from './util.js';
-import { MEATS, STYLES, blockDay, blockOn, dayTotals, isCarbDay, mealKcal, nextBlock, nextStart, plate, plateName, queueBlock, repeatDay, sortBlocks } from './blocks.js';
+import { FAT, MEATS, STYLES, blockDay, blockOn, dayTotals, isCarbDay, mealKcal, nextBlock, nextStart, plate, plateName, queueBlock, repeatDay, sortBlocks } from './blocks.js';
 import { recipes } from './recipes.js';
+import { dairyParts, dairyWord, noDairyOn } from './dairy.js';
+import { inTheDay, lookUp } from './packet.js';
 
 const day = () => (ui.tab === 'food' && ui.date) || today();
 const slot = () => { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 21 ? 'Dinner' : 'Snack'; };
 // Before the first block starts, its meals are already there to use.
 const currentBlock = (d) => blockOn(S().blocks, d) || nextBlock(S().blocks, d) || sortBlocks(S().blocks).pop() || null;
 const mealOf = (m) => (m.plate ? { ...m, name: plateName(m.plate), ...plate(m.plate) } : m);
+// Meals that come with the app and have dairy in them. Your own are only marked.
+const DAIRY_MEALS = () => new Set(['b-yogurt', ...Meals.DOLCE.filter((x) => dairyParts(x.lines.map((l) => [l.id]))).map((x) => x.id)]);
 const line = (m) => `${Math.round(mealKcal(m))} kcal · P ${fmt(m.p)} · C ${fmt(m.c)} · F ${fmt(m.f)}`;
 
 export function logMeal(m, extra = {}) {
@@ -33,7 +37,8 @@ export function foodSummary(d) {
 export function quickMeals(d) {
   const b = currentBlock(d);
   if (!b) return '';
-  return `<div class="meals">${b.meals.map((m) => { const x = mealOf(m); return `<div class="meal"><button class="add" data-act="meal-add" data-id="${esc(m.id)}"><b>${esc(x.name)}</b><span class="muted">${Math.round(mealKcal(x))} kcal · ${fmt(x.p)} g protein</span></button>${m.plate ? `<button class="tune" data-act="meal-tune" data-id="${esc(m.id)}" aria-label="Change amounts: ${esc(x.name)}">Adjust</button>` : ''}</div>`; }).join('')}</div>`;
+  const skip = noDairyOn(S(), d) ? DAIRY_MEALS() : new Set(), hid = b.meals.filter((m) => skip.has(m.id)).length;
+  return `<div class="meals">${b.meals.filter((m) => !skip.has(m.id)).map((m) => { const x = mealOf(m); return `<div class="meal"><button class="add" data-act="meal-add" data-id="${esc(m.id)}"><b>${esc(x.name)}</b><span class="muted">${Math.round(mealKcal(x))} kcal · ${fmt(x.p)} g protein</span></button>${m.plate ? `<button class="tune" data-act="meal-tune" data-id="${esc(m.id)}" aria-label="Change amounts: ${esc(x.name)}">Adjust</button>` : ''}</div>`; }).join('')}</div>${hid ? `<p class="muted">${plural(hid, 'usual meal')} with dairy hidden.</p>` : ''}`;
 }
 export function repeatButton(d) {
   const n = S().meals.filter((m) => m.date === addDays(d, -1)).length;
@@ -56,7 +61,7 @@ export function viewFoodLog() {
   ${card('Add a meal', `${quickMeals(d)}
     <div class="grid2">${repeatButton(d)}<button data-act="saved">Saved meals</button>
     <label class="btn">Photo<input class="sr" type="file" accept="image/*" data-ch="meal-photo" aria-label="Photo of food"></label>
-    <button data-act="scan">Barcode</button></div><button class="quiet" data-act="manual">Type it in</button>`, b ? STYLES[b.style].name : '')}
+    <button data-act="scan">Scan barcode</button></div><button class="quiet" data-act="manual">Type it in</button>`, b ? STYLES[b.style].name : '')}
   ${card('How today felt', scores(d))}
   ${blocksCard()}`;
 }
@@ -78,7 +83,8 @@ function drawTune() {
   const p = tune.plate, m = MEATS[p.meat], x = plate(p);
   const step = (k, label, value, by) => `<div class="stepper"><span>${label}</span><button class="icon" data-act="tune-by" data-k="${k}" data-v="${-by}" aria-label="Less ${label.toLowerCase()}">−</button><b>${value}</b><button class="icon" data-act="tune-by" data-k="${k}" data-v="${by}" aria-label="More ${label.toLowerCase()}">+</button></div>`;
   sheet('Adjust the plate', `<div class="seg">${Object.entries(MEATS).map(([k, v]) => `<button data-act="tune-meat" data-v="${k}" aria-pressed="${k === p.meat}">${v.name}</button>`).join('')}</div>
-    ${step('amount', m.unit === 'g' ? 'Meat' : 'Patties', m.unit === 'g' ? `${p.amount} g` : p.amount, m.step)}${step('eggs', 'Eggs', p.eggs, 1)}
+    ${step('amount', m.unit === 'g' ? 'Meat' : 'Patties', m.unit === 'g' ? `${p.amount} g` : p.amount, m.step)}${step('eggs', 'Eggs', p.eggs, 1)}${step('fat', 'Dripping or lard', `${p.fat || 0} g`, FAT.step)}
+    <p class="muted">A tablespoon of dripping is about 15 g. Count only what you eat, not what stays in the pan. Weigh the steak after you trim it.</p>
     <p><b>${x.kcal} kcal</b> <span class="muted">P ${fmt(x.p)} · C ${fmt(x.c)} · F ${fmt(x.f)}</span></p>
     ${tune.id ? '' : '<label class="check"><input type="checkbox" id="tune-keep"> Make this my usual</label>'}
     <button class="primary" data-act="tune-save">${tune.id ? 'Save changes' : 'Add to the log'}</button>`);
@@ -86,7 +92,7 @@ function drawTune() {
 on({
   'meal-tune': (el) => { const m = currentBlock(day())?.meals.find((x) => x.id === el.dataset.id); if (m) { tune = { usual: m, plate: { ...m.plate } }; drawTune(); } },
   'tune-meat': (el) => { const k = el.dataset.v; if (MEATS[k].unit !== MEATS[tune.plate.meat].unit) tune.plate.amount = MEATS[k].unit === 'g' ? 250 : 3; tune.plate.meat = k; drawTune(); },
-  'tune-by': (el) => { const k = el.dataset.k; tune.plate[k] = Math.max(0, Math.min(k === 'eggs' ? 20 : 1500, tune.plate[k] + Number(el.dataset.v))); drawTune(); },
+  'tune-by': (el) => { const k = el.dataset.k; tune.plate[k] = Math.max(0, Math.min(k === 'eggs' ? 20 : k === 'fat' ? 100 : 1500, (tune.plate[k] || 0) + Number(el.dataset.v))); drawTune(); },
   'tune-save': () => {
     if (!tune.plate.amount && !tune.plate.eggs) { toast('Add some meat or eggs first'); return; }
     if (tune.id) {
@@ -135,13 +141,13 @@ onSubmit({
 
 // ---- saved meals: usual meals from every block, then everything carried over from the current app
 function savedFoods() {
-  const s = S(), out = [], seen = new Set();
-  const add = (list, group, per100) => { for (const x of list) { const m = mealOf(x), k = `${String(m.name).toLowerCase()}|${Math.round(mealKcal(m))}`; if (!m.name || seen.has(k)) continue; seen.add(k); out.push({ ...m, group, per100 }); } };
+  const s = S(), out = [], seen = new Set(), none = noDairyOn(s, day()), skip = none ? DAIRY_MEALS() : new Set();
+  const add = (list, group, per100) => { for (const x of list) { const m = mealOf(x), k = `${String(m.name).toLowerCase()}|${Math.round(mealKcal(m))}`; if (!m.name || seen.has(k) || skip.has(m.id)) continue; seen.add(k); out.push({ ...m, group, per100, milky: none && (m.milk === 'yes' || (!m.milk && !m.clear && !!dairyWord(m.name))) }); } };
   add([currentBlock(day()), ...s.blocks].filter(Boolean).flatMap((b) => b.meals), 'Usual meals');
   add(s.mealPresets, 'Quick meals'); add(s.myFoods, 'My foods');
   add(s.myRecipes.map((r) => ({ id: r.id, name: r.name, ...Meals.perServing(r) })), 'My recipes');
   add(s.labels, 'Saved labels', true); add(s.scanned, 'Scanned', true);
-  add([...recipes().map(({ id, name, kcal, p, c, f }) => ({ id, name, kcal, p, c, f })), ...Meals.DOLCE, ...STAPLES.filter((x) => !x.id.startsWith('gironda'))], 'Recipes');
+  add([...recipes(none).filter((r) => !r.dairy).map(({ id, name, kcal, p, c, f }) => ({ id, name, kcal, p, c, f, clear: true })), ...Meals.DOLCE, ...STAPLES.filter((x) => !x.id.startsWith('gironda'))], 'Recipes');
   return out;
 }
 let foods = [];
@@ -149,11 +155,11 @@ function drawSaved(q) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = foods.map((x, i) => [x, i]).filter(([x]) => words.every((w) => x.name.toLowerCase().includes(w))).slice(0, 60);
   let group = '';
-  $('saved-list').innerHTML = hits.map(([x, i]) => { const h = x.group !== group ? `<h3>${(group = x.group)}</h3>` : ''; return `${h}<button class="line" data-act="saved-pick" data-v="${i}"><span>${esc(x.name)}</span><span class="muted">${Math.round(mealKcal(x))} kcal${x.per100 ? ' per 100 g' : ''}</span></button>`; }).join('') || '<p class="muted">Nothing saved matches. Type it in, or use a photo or barcode.</p>';
+  $('saved-list').innerHTML = hits.map(([x, i]) => { const h = x.group !== group ? `<h3>${(group = x.group)}</h3>` : ''; return `${h}<button class="line" data-act="saved-pick" data-v="${i}"><span>${esc(x.name)}${x.milky ? ' <small class="bad">has dairy</small>' : ''}</span><span class="muted">${Math.round(mealKcal(x))} kcal${x.per100 ? ' per 100 g' : ''}</span></button>`; }).join('') || '<p class="muted">Nothing saved matches. Type it in, or use a photo or barcode.</p>';
 }
 on({
   saved: () => { foods = savedFoods(); sheet('Saved meals', '<input type="search" data-in="saved" placeholder="Search meals" aria-label="Search saved meals"><div id="saved-list"></div>'); drawSaved(''); },
-  'saved-pick': (el) => { const x = foods[Number(el.dataset.v)]; if (x.per100) askGrams(x); else logMeal(x); },
+  'saved-pick': (el) => { const x = foods[Number(el.dataset.v)]; if (x.code) result(x); else if (x.per100) askGrams(x); else logMeal(x); },
 });
 onInput({ saved: (el) => drawSaved(el.value) });
 let gramsFood = null;
@@ -169,17 +175,36 @@ function drawScan(msg = '') {
   sheet('Scan a barcode', `${scanning.camera ? '<video id="cam" playsinline muted aria-label="Camera"></video>' : ''}<form data-form="code" class="row">${field('Barcode number', 'name="code" inputmode="numeric" required', scanning.code || '')}<button>Look up</button></form><p id="scan-say" role="status">${esc(msg)}</p><p class="muted">Looks the number up in Open Food Facts. Only the barcode is sent.</p>`, () => { Scan.stop(); scanning = null; });
 }
 async function lookup(code) {
-  const me = scanning;
+  const me = scanning, s = S();
   Scan.stop(); me.camera = false; me.code = code;
-  const known = S().scanned.find((x) => x.code === code);
-  if (known) { askGrams(known); return; }
+  const known = s.scanned.find((x) => x.code === code);
+  if (known?.milk && known.milk !== 'unknown') { result(known); return; } // works with no signal
   drawScan('Looking it up…');
-  const r = await Scan.lookup(code);
+  const r = await lookUp(code);
   if (scanning !== me) return;
-  if (!r.ok) { drawScan(r.error); return; }
-  S().scanned = [r.food, ...S().scanned].slice(0, 100); save(); askGrams(r.food);
+  if (!r.ok) { if (known) result(known); else { drawScan(r.error); if (r.gone) $('scan-say').insertAdjacentHTML('afterend', '<button data-act="manual">Type it in</button>'); } return; }
+  if (!r.food.blank) { s.scanned = [r.food, ...s.scanned.filter((x) => x.code !== code)].slice(0, 100); save(); }
+  result(r.food);
 }
+// The answer first, then the numbers, then logging it if you eat it.
+const MILK = { yes: ['✕ Has dairy', 'bad'], traces: ['✓ No dairy listed', 'ok', 'It may contain traces of milk.'], no: ['✓ No dairy listed', 'ok'], unknown: ['? Dairy not known', 'warn', 'No ingredients are listed for this one.'] };
+function result(x) {
+  gramsFood = x;
+  const s = S(), d = day(), [say, cls, more = ''] = MILK[x.milk] || MILK.unknown, strict = !!s.settings.noDairy;
+  sheet('Check this food', `<p><b>${esc(x.name)}</b></p>
+    <div class="verdict ${strict || cls !== 'bad' ? cls : ''}" role="status"><b>${say}</b>${more ? `<span>${more}</span>` : ''}<span class="muted">Check the pack too: UK labels print <b>milk</b> in bold.</span></div>
+    ${x.blank ? '<p>No calories are listed for it, so it can\'t be logged from here.</p><button data-act="manual">Type it in</button>' : `<dl class="gm four"><div><dt>kcal</dt><dd>${Math.round(mealKcal(x))}</dd></div><div><dt>Protein</dt><dd>${fmt(x.p)} g</dd></div><div><dt>Carbs</dt><dd>${fmt(x.c)} g</dd></div><div><dt>Fat</dt><dd>${fmt(x.f)} g</dd></div></dl><p class="muted">In 100 g.</p>
+    <form data-form="grams" class="form">${field('Grams eaten', 'name="g" data-in="check-g" inputmode="decimal" required', x.serving || '')}<p id="check-say" role="status">${fits(x, x.serving, d)}</p><button class="primary">Add to the log</button></form>`}
+    <button data-act="scan">Scan another</button>`);
+}
+function fits(x, g, d) {
+  if (!(g > 0)) return '';
+  const b = blockOn(S().blocks, d), t = b?.targets || {}, room = (Number(t.kcal || S().settings.kcalGoal) || 0) - dayTotals(S().meals, d).kcal, y = inTheDay({ ...x, kcal: mealKcal(x) }, g, room);
+  return `<b>${y.kcal} kcal</b>, ${fmt(y.p)} g protein, ${fmt(y.c)} g carbs. ${y.left >= 0 ? `Leaves ${y.left} kcal today.` : `That's ${-y.left} kcal over today's target.`}${b?.style === 'gironda' && !isCarbDay(b, d) && y.c > t.c ? ` More carbs than your ${Math.round(t.c)} g for the day.` : ''}`;
+}
+onInput({ 'check-g': (el) => { $('check-say').innerHTML = fits(gramsFood, num(el.value), day()); } });
 on({ scan: async () => {
+  closeSheet();
   const me = (scanning = { camera: Scan.canScan(), code: '' });
   drawScan();
   if (!me.camera) return;

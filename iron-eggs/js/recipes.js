@@ -2,6 +2,7 @@
 // Figures are estimates per 100 g from standard UK/USDA food tables. Methods are written for this app, not copied.
 /* global Meals, RECIPES, PREP */
 import { round1 } from './util.js';
+import { withoutDairy } from './dairy.js';
 
 // [name, kcal, protein, carbs, fat] per 100 g. Anything not here comes from Meals.INGREDIENTS (gym-fuel/meals.js).
 const FOODS = {
@@ -9,7 +10,7 @@ const FOODS = {
   peanutbutter: ['Peanut butter', 597, 22, 22, 51], almondbutter: ['Almond butter', 614, 21, 19, 56], walnuts: ['Walnuts', 654, 15, 14, 65], flax: ['Ground flax seeds', 534, 18, 29, 42], chia: ['Chia seeds', 486, 17, 42, 31], sesame: ['Sesame seeds', 573, 18, 23, 50],
   pancakemix: ['Pancake mix', 360, 8, 74, 3], bread: ['Wholemeal bread', 247, 13, 41, 3.4], wrap: ['Wholemeal wrap', 295, 9, 47, 7], cereal: ['Wheat biscuit cereal', 336, 11, 80, 1.9], pasta: ['Pasta, dry', 352, 14, 72, 2.2], pastacooked: ['Pasta, cooked', 150, 5.8, 30, 0.9], quinoadry: ['Quinoa, dry', 368, 14, 64, 6], rice: ['Rice, cooked', 130, 2.7, 28, 0.3], whitepotato: ['Potato, boiled', 86, 1.8, 20, 0.1],
   honey: ['Honey', 304, 0.3, 82, 0], agave: ['Agave syrup', 310, 0, 76, 0.5], relish: ['Pickle relish', 60, 0.4, 15, 0.3], mustard: ['Mustard', 60, 3.7, 5.8, 3.3], soy: ['Soy sauce', 53, 8, 5, 0.6], balsamic: ['Balsamic vinegar', 88, 0.5, 17, 0], tomsauce: ['Tomato pasta sauce', 45, 1.5, 7, 1.2],
-  cookingoil: ['Cooking oil', 884, 0, 0, 100], butter: ['Butter', 717, 0.9, 0.1, 81], almondmilk: ['Almond milk, unsweetened', 15, 0.6, 0.3, 1.2], semi: ['Semi-skimmed milk', 47, 3.5, 4.7, 1.7], plainyogurt: ['Plain yogurt', 61, 3.5, 4.7, 3.3], cheese: ['Hard cheese', 400, 25, 2, 32], mozzarella: ['Mozzarella', 280, 22, 2.5, 20], feta: ['Feta', 265, 14, 4, 21], whey: ['Whey protein', 380, 80, 7, 5],
+  cookingoil: ['Cooking oil', 884, 0, 0, 100], dripping: ['Dripping or lard', 900, 0, 0, 100], butter: ['Butter', 717, 0.9, 0.1, 81], almondmilk: ['Almond milk, unsweetened', 15, 0.6, 0.3, 1.2], semi: ['Semi-skimmed milk', 47, 3.5, 4.7, 1.7], plainyogurt: ['Plain yogurt', 61, 3.5, 4.7, 3.3], cheese: ['Hard cheese', 400, 25, 2, 32], mozzarella: ['Mozzarella', 280, 22, 2.5, 20], feta: ['Feta', 265, 14, 4, 21], whey: ['Whey protein', 380, 80, 7, 5],
   avocado: ['Avocado', 160, 2, 8.5, 14.7], olives: ['Black olives', 116, 0.8, 6, 10.9], celery: ['Celery', 14, 0.7, 3, 0.2], cucumber: ['Cucumber', 15, 0.7, 3.6, 0.1], kale: ['Kale', 35, 2.9, 4.4, 1.5], leaves: ['Salad leaves', 17, 1.3, 2.8, 0.3], asparagus: ['Asparagus', 20, 2.2, 3.9, 0.1], greenbeans: ['Green beans', 31, 1.8, 7, 0.2], beansprouts: ['Bean sprouts', 30, 3, 6, 0.2], aubergine: ['Aubergine', 25, 1, 6, 0.2], garlic: ['Garlic', 149, 6.4, 33, 0.5], basil: ['Basil', 23, 3.2, 2.7, 0.6],
   blackbeans: ['Black beans, drained', 91, 6, 16.6, 0.3], kidneybeans: ['Kidney beans, drained', 100, 7, 17, 0.6], chickenraw: ['Chicken breast, raw', 120, 22.5, 0, 2.6], turkeymince: ['Lean turkey mince, raw', 150, 19, 0, 8], turkeybacon: ['Turkey bacon', 218, 16, 3, 16], salmonraw: ['Wild salmon, raw', 142, 19.8, 0, 6.3], codraw: ['White fish, raw', 82, 18, 0, 0.7],
   steak: ['Steak, raw', 180.4, 22.88, 0, 10.6], porkpatty: ['Pork patties', 168, 13.0667, 0.6333, 12.5], lamb: ['Lamb chop meat, grilled', 230, 27, 0, 13], ham: ['Ham', 110, 19, 1, 3.4],
@@ -126,13 +127,16 @@ const fromBook = () => RECIPES.filter((r) => GRAMS[r.id]).map((r) => ({ id: r.id
 const MEAL_OF = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
 const quick = () => Meals.DOLCE_RECIPES.map((r) => ({ id: r.id, name: r.name, meal: MEAL_OF[r.meal], parts: r.lines.map((l) => [l.id, l.grams]), serves: r.serves, mins: r.minutes, steps: r.steps, note: '', quick: true, style: 'dolce' }));
 
-let all = null;
-export const recipes = () => (all ||= [...GIRONDA(), ...DAY, ...fromBook(), ...quick()].map(build));
+let all = null, plain = null;
+const source = () => [...GIRONDA(), ...DAY, ...fromBook(), ...quick()];
+// With `noDairy`, dairy is swapped or left out where the recipe still works. The rest stay in the list marked `dairy`, so
+// a plan made earlier can still show them, but they're never offered.
+export const recipes = (noDairy = false) => (noDairy ? (plain ||= source().map((r) => { const x = withoutDairy(r); return x ? build(x) : { ...build(r), dairy: true }; })) : (all ||= source().map(build)));
 export const COURSES = { gironda: ['Main', 'Light', 'Carb day'], dolce: ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Extras'] };
 export const highProtein = (r) => r.p >= 20 && split(r).p >= 30;
 export function findRecipes(list, { style, course = '', q = '', protein = false, under = 0 } = {}) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter((r) => (!style || r.style === style) && (!course || r.meal === course) && (!protein || highProtein(r)) && (!under || r.kcal <= under)
+  return list.filter((r) => !r.dairy && (!style || r.style === style) && (!course || r.meal === course) && (!protein || highProtein(r)) && (!under || r.kcal <= under)
     && words.every((w) => `${r.name} ${r.lines.map((l) => l.name).join(' ')}`.toLowerCase().includes(w)));
 }
 

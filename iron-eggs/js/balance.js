@@ -12,11 +12,14 @@ const RULES = [
   [/copenhagen|step ?up/, 'Legs'],
   [/leg raise|knee raise|crunch|curl up|leg pull in|sit ?up|plank|\babs?\b|\babdominal|oblique|twist|russian|woodchop|wood chop|pallof|dead ?bug|hollow|roll ?out|side bend|toe touch|flutter|jackknife|core\b/, 'Core'],
   [/leg curl|hamstring curl|leg press|leg ext|squat|lunge|calf|calves|hip (thrust|ab|ad|ext)|glute|abduct|adduct|romanian|\brdl\b|stiff leg|nordic|good morning|\bswings?\b|thigh/, 'Legs'],
-  [/upright.*row|face pull|high pull\b|pull apart|halo|front .*raise|kettlebell.* press$|rear delt|reverse (pec|fly|flye|machine fl)|delt|shoulder|lateral|military|overhead press|\bohp\b|arnold|front raise|side raise|t raise|push press|landmine press/, 'Shoulders'],
+  [/upright.*row|face pull|high pull\b|pull apart|halo|front .*raise|kettlebell.* press$|rear delt|reverse (pec|fly|flye|machine fl)|delt|shoulder|lateral|military|overhead (dumbbell |barbell |machine )?press|\bohp\b|arnold|front raise|side raise|t raise|push press|landmine press/, 'Shoulders'],
   [/tricep|triceo|push ?down|press ?down|skull|close grip.*(bench|press)|french press|kickback|\bdips?\b/, 'Arms'],
   [/pull ?over.*press/, 'Chest'],
   [/pull ?down.*curl|curl|bicep|forearm|wrist|zottman|preacher/, 'Arms'],
   [/deadlift|\brows?\b|rowing|pull ?down|pull ?ups?\b|chin ?ups?\b|shrug|\blats?\b|pull ?over|back ext|hyperext/, 'Back'],
+  [/turkish|\bget ?ups?\b|snatch|thruster|\bjerks?\b/, 'Shoulders'],
+  [/kettlebell.*\bcleans?$/, 'Legs'],
+  [/windmill|suitcase/, 'Core'],
   [/bench|chest|\bpecs?\b|\bfl(y|ye|ys|yes|ies)\b|push ?ups?\b|press up|floor press|incline.*press|decline.*press|cable cross/, 'Chest'],
 ];
 const plain = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\biso lateral\b/, '').trim();

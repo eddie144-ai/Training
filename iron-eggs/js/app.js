@@ -31,7 +31,7 @@ setPainter(() => {
   $('view').innerHTML = (TABS.find(([k]) => k === ui.tab) || TABS[0])[2]();
   if (ui.tab === 'body') afterBody();
   tick();
-  Backgrounds.on(ui.tab === 'train' && ui.train !== 'log' ? ui.train : ui.tab === 'food' && ui.food === 'recipes' ? 'recipes' : ui.tab);
+  Backgrounds.on(ui.tab === 'train' && !['log', 'browse'].includes(ui.train) ? ui.train : ui.tab === 'food' && ui.food === 'recipes' ? 'recipes' : ui.tab);
   window.scrollTo(0, shown === ui.tab ? y : 0);
   shown = ui.tab;
 });
@@ -49,6 +49,8 @@ catchUp();
 if (app.S) save(); // proves storage works before anything is typed
 render();
 takeShared();
+// "Scan a barcode" on the home screen icon's long-press menu.
+if (new URLSearchParams(location.search).has('scan')) { history.replaceState(null, '', location.pathname); if (app.S) document.querySelector('[data-act="scan"]')?.click(); }
 Backgrounds.next();
 Backgrounds.load().then(() => { if (ui.tab === 'more') render(); });
 Drive.start({

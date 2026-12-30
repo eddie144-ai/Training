@@ -33,6 +33,15 @@ muscle group, then search. A session in History can be done again as a workout.
 **Exercise names:** `js/names.js` spots misspellings, uneven capitals, and opposite moves counted as one exercise. Nothing
 changes until it's accepted, and history and best lifts move with the name.
 
+**Workouts:** `js/workouts.js` holds ready-made programmes. One is copied into your data only when you do a workout from it
+or follow it. Train > Browse shows every programme on its own card with its own colour.
+
+**No dairy:** `js/dairy.js`. Set ahead of time from Recipes or Plan. Recipes swap butter for dripping and milk for almond
+milk, drop cheese where the dish still works, and hide the rest. It adds a No dairy chain.
+
+**Barcode check:** `js/packet.js` asks Open Food Facts for the calories and for milk. A missing ingredient list is shown as
+not known, never as dairy free. Scanned foods work again without signal. Dripping on a plate is counted in Adjust.
+
 **Garmin:** steps, sleep and resting heart rate from a Garmin Connect screenshot, or typed. `js/ocr.js` reads the words on
 the phone, and `js/garmin.js` matches each number to its title by position. Nothing is saved until it's checked. A short
 night, or a resting heart rate 5 above the 28-day usual, says to keep last time's weights. Garmin's calories are left out.

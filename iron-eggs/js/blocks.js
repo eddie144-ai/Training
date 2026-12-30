@@ -17,16 +17,19 @@ export const MEATS = {
   patties: { name: 'Pork patties', unit: 'patties', per: 1, step: 1, kcal: 168, p: 13.0667, c: 0.6333, f: 12.5 },
   beef: { name: 'Beef patties or mince', unit: 'g', per: 100, step: 25, kcal: 200, p: 29, c: 0, f: 9 },
 };
-export function plate({ meat, amount, eggs }) {
+// Dripping, lard or oil that ends up on the plate. All of them are about 9 kcal a gram.
+export const FAT = { step: 5, kcal: 9, f: 1 };
+export function plate({ meat, amount, eggs, fat = 0 }) {
   const m = MEATS[meat] || MEATS.steak;
   const k = Math.max(0, Number(amount) || 0) / m.per, n = Math.max(0, Number(eggs) || 0);
-  const t = (f) => m[f] * k + EGG[f] * n;
+  const g = Math.max(0, Number(fat) || 0);
+  const t = (f) => m[f] * k + EGG[f] * n + (FAT[f] || 0) * g;
   return { kcal: Math.round(t('kcal')), p: round1(t('p')), c: round1(t('c')), f: round1(t('f')) };
 }
-export function plateName({ meat, amount, eggs }) {
+export function plateName({ meat, amount, eggs, fat = 0 }) {
   const m = MEATS[meat] || MEATS.steak;
   const what = m.unit === 'g' ? `${amount} g ${meat === 'beef' ? 'beef patties' : 'steak'}` : `${amount} pork ${Number(amount) === 1 ? 'patty' : 'patties'}`;
-  return [Number(amount) > 0 ? what : '', Number(eggs) > 0 ? `${eggs} egg${Number(eggs) === 1 ? '' : 's'}` : ''].filter(Boolean).join(' + ') || 'Empty plate';
+  return [Number(amount) > 0 ? what : '', Number(eggs) > 0 ? `${eggs} egg${Number(eggs) === 1 ? '' : 's'}` : '', Number(fat) > 0 ? `${fat} g dripping` : ''].filter(Boolean).join(' + ') || 'Empty plate';
 }
 const fixed = (id, name, m) => ({ id, name, kcal: Math.round(m.kcal), p: round1(m.p), c: round1(m.c), f: round1(m.f) });
 
