@@ -8,7 +8,7 @@ import { normalise, seenFrom } from './importer.js';
 import { maximums } from './training.js';
 
 // Your set-up rather than your log: the programme you've edited, your exercises and their names, and your targets.
-const KEEP = ['programs', 'customExercises', 'exAliases', 'exPhotos', 'gyms', 'videos', 'muscleGroups'];
+const KEEP = ['programs', 'customExercises', 'exAliases', 'exPhotos', 'gyms', 'videos', 'muscleGroups', 'week'];
 const LOG_SETTINGS = /^(last|need|talk|weekly|burn|kcalSet|evenNo)|^drive(LatestId|DailyId|DailyOn|Pending|AllowShrink|Sum|Ahead|NewSet)$/;
 
 export function keptBests(s) {

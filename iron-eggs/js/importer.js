@@ -10,11 +10,11 @@ export const VERSION = 2;
 const byId = (x) => x.id, byDate = (x) => x.date;
 const LISTS = {
   workouts: byId, meals: byId, weights: byDate, measurements: byDate, myFoods: byId, scanned: (x) => x.code, labels: byId,
-  fasts: byId, diary: byId, photos: byId, customExercises: byId, garmin: byDate, myRecipes: byId, mealPresets: byId, targetLog: null, gyms: byId, videos: byId,
+  fasts: byId, diary: byId, photos: byId, customExercises: byId, garmin: byDate, myRecipes: byId, mealPresets: byId, targetLog: null, gyms: byId, videos: byId, cardio: byId,
 };
 const MAPS = ['programs', 'baselines', 'fastDays', 'girondaDays', 'exAliases', 'exPhotos', 'muscleGroups'];
 export const LABELS = {
-  workouts: 'Training sessions', meals: 'Meals', weights: 'Weigh-ins', measurements: 'Measurements', photos: 'Progress photo records',
+  cardio: 'Cardio', planDays: 'Changed days in your plan', workouts: 'Training sessions', meals: 'Meals', weights: 'Weigh-ins', measurements: 'Measurements', photos: 'Progress photo records',
   programs: 'Programmes', scanned: 'Scanned foods', exAliases: 'Renamed exercises', muscleGroups: 'Muscle groups you set', girondaDays: 'Gironda day marks', chainLog: 'Chain ticks', scores: 'Food scores', dayPlans: 'Eating plans', bests: 'Best lifts kept', customExercises: 'Your exercises', videos: 'Saved videos', diary: 'Diary entries', garmin: 'Garmin days', myFoods: 'Your foods', myRecipes: 'Your recipes', labels: 'Saved labels',
 };
 
@@ -35,7 +35,7 @@ export function normalise(s) {
   const out = { ...s, v: VERSION, settings: { kcalGoal: 1900, proteinGoal: 170, target: null, family: 'cycle', tier: 'intermediate', cycleStart: '2027-01-04', ...s.settings } };
   out.settings.active = { cycle: 'my4week', hit: 'mentzer_ab', custom: null, ...(s.settings?.active || {}) };
   for (const k of Object.keys(LISTS)) if (!Array.isArray(out[k])) out[k] = [];
-  for (const k of [...MAPS, 'chainLog', 'scores', 'seen', 'bests', 'dayPlans']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
+  for (const k of [...MAPS, 'chainLog', 'scores', 'seen', 'bests', 'dayPlans', 'week', 'planDays', 'planDone']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   if (!Array.isArray(out.chains)) out.chains = [];
   if (!Array.isArray(out.blocks)) out.blocks = [];
   // The gym target started at 5 and is now 4. Moved once, so a 5 chosen later stays.
@@ -110,6 +110,9 @@ export function addMissing(state, backup, { programmes = false } = {}) {
   for (const [k, b] of Object.entries(mapOf(backup, 'bests'))) if (!s.bests[k]) { s.bests[k] = clone(b); count('bests'); }
   for (const [d, v] of Object.entries(mapOf(backup, 'scores'))) if (s.scores[d] === undefined) { s.scores[d] = clone(v); count('scores'); }
   for (const [d, v] of Object.entries(mapOf(backup, 'dayPlans'))) if (!s.dayPlans[d]) { s.dayPlans[d] = clone(v); count('dayPlans'); }
+  for (const [d, v] of Object.entries(mapOf(backup, 'planDays'))) if (!s.planDays[d]) { s.planDays[d] = clone(v); count('planDays'); }
+  for (const [d, v] of Object.entries(mapOf(backup, 'planDone'))) s.planDone[d] ||= clone(v);
+  if (!Object.keys(s.week).length) s.week = clone(mapOf(backup, 'week'));
   return { state: s, added, differ };
 }
 

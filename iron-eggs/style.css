@@ -289,3 +289,21 @@ nav [aria-current] { color: var(--text); box-shadow: inset 0 3px 0 var(--yolk); 
 .exno b { color: var(--c); font-size: 18px; }
 .seg:has([data-act="br-kind"]) button { flex: 1 1 30%; }
 .seg [data-act="br-kind"][data-v=""] { flex-basis: 100% !important; }
+
+/* Today's plan and the week */
+.plan-today { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.plan-today li { display: flex; align-items: center; gap: 10px; min-height: 56px; font-weight: 600; }
+.plan-today .muted { font-weight: 400; }
+.plan-today .done .grow { text-decoration: line-through; opacity: .65; }
+.when:empty { display: none; }
+.when { color: var(--yolk); font-variant-numeric: tabular-nums; }
+.tick.on { display: grid; place-items: center; border-radius: 10px; background: var(--good); border-color: var(--good); color: #06200f; }
+.weekday { width: 100%; display: flex; gap: 14px; align-items: center; justify-content: flex-start; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-height: 64px; line-height: 1.4; }
+.weekday.now { border: 2px solid var(--yolk); }
+.weekday .grow { display: grid; }
+.weekday .muted, .weekday small { font-weight: 400; }
+.dayname { width: 54px; flex: none; display: grid; }
+.dayname b { font-size: 19px; }
+.weekday .did { color: var(--good); }
+.weekday .gone { color: var(--muted); }
+.planitem input[type="time"], .planitem select { width: 100%; }

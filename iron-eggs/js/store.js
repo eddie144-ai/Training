@@ -1,6 +1,8 @@
 // The live state, the half-typed workout, and saving. Everything is written to this phone the moment it changes.
 /* global PROGRAM_TEMPLATES */
 import { followOld, normalise } from './importer.js';
+import { addCardioChain } from './chains.js';
+import { today } from './util.js';
 import { ensurePrograms } from './training.js';
 import { Drive } from './drive.js';
 
@@ -23,6 +25,7 @@ export function load() {
 }
 export function adopt(s) {
   ensurePrograms(s, PROGRAM_TEMPLATES);
+  addCardioChain(s, today());
   app.S = s;
 }
 export function save() {

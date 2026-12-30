@@ -2,7 +2,7 @@
 // Returns { good, say, fix, dayId?, tab? }, or null until there is a week of history. A good week is said to be good.
 // Never add a rule that advises eating less or training through pain.
 import { addDays, avg, daysBetween, fmt, isDay, plural, shortDate, weekStart } from './util.js';
-import { realSession, weekTarget } from './chains.js';
+import { cardioDays, realSession, weekTarget } from './chains.js';
 import { blockOn, dayTotals } from './blocks.js';
 import { activeProgram, dayPool, nextDay, recordSessions } from './training.js';
 
@@ -48,6 +48,12 @@ export function straightTalk(s, date) {
   if (gym && gym.since <= sunday && !prog?.restDays) {
     const need = weekTarget(gym, monday), did = real.filter((w) => w.date >= monday && w.date <= sunday && w.date >= gym.since).length;
     if (did < need) return { say: `You did ${did} of ${plural(need, 'session')} last week.`, fix: day ? `Do ${day.name} today or tomorrow, so this week doesn't go the same way.` : 'Train today or tomorrow, so this week doesn\'t go the same way.', dayId: day?.id };
+  }
+
+  const cardio = s.chains.find((c) => c.type === 'cardio' && !c.archived);
+  if (cardio && cardio.since <= sunday) {
+    const need = weekTarget(cardio, monday), did = [...cardioDays(s.cardio, cardio.mins)].filter((d) => d >= monday && d <= sunday && d >= cardio.since).length;
+    if (did < need) return { say: `You did fasted cardio on ${did} of ${plural(need, 'day')} last week.`, fix: 'Put it first thing, before anything else can get in the way. An easy walk counts.', tab: 'today' };
   }
 
   const goal = Number(s.settings.target) || 0, weighed = s.weights.map((w) => w.date).filter((d) => d <= date).sort().pop();

@@ -576,6 +576,22 @@ test('browse: each programme on its own card, one workout for today, and a new p
   s = await state(page); eq(Object.values(s.programs).find((p) => p.name === 'My workouts').days.at(-1).name, 'Core'); eq(errors, []); await ctx.close();
 });
 
+test('cardio and the week: one tap logs it, a day is edited once or for good, and the week shows it', async () => {
+  const { ctx, page, errors } = await moved({ time: '2027-01-04T07:00:00' }), dlg = page.getByRole('dialog');
+  const row = page.locator('.chains li', { hasText: 'Fasted cardio' }); await row.getByText('0 of 5 days this week').waitFor(); await shot(page, 'plan-today');
+  await row.locator('.tick').click(); await row.getByText('1 of 5 days this week').waitFor(); eq((await state(page)).cardio.map((x) => [x.date, x.mins, x.kind]), [['2027-01-04', 30, 'Walk']]); eq(await page.locator('.plan-today .done').count(), 1);
+  await btn(page, 'Undo').click(); eq((await state(page)).cardio.length, 0);
+  await btn(page, 'Log cardio').click(); await dlg.getByRole('button', { name: 'Bike' }).click(); await dlg.getByRole('button', { name: '45 min' }).click(); await shot(page, 'sheet-cardio'); await dlg.getByRole('button', { name: 'Save' }).click(); await row.getByText('1 of 5').waitFor();
+  await btn(page, 'Edit today').click(); await btn(page, '+ Other').click(); await dlg.getByLabel('What, item 3').fill('Meal <prep>'); await dlg.getByLabel('Time (optional)').nth(0).fill('06:30'); await shot(page, 'sheet-plan'); await btn(page, /^Save for 4 Jan only/).click();
+  await page.locator('.plan-today li', { hasText: 'Meal <prep>' }).locator('.tick').click(); eq(await page.locator('.plan-today .done').count(), 2);
+  await page.locator('[data-act="today-tab"][data-v="week"]').click(); await page.getByText('Changed for this week only').waitFor(); await shot(page, 'week');
+  await btn(page, 'Edit Saturday').click(); await dlg.locator('.planitem select').selectOption({ label: 'Sunday' }); await btn(page, 'Save for every Saturday').click(); await btn(page, 'Next week').click();
+  await btn(page, 'Edit Sunday').getByText('Fasted cardio').waitFor(); eq(await page.getByText('Meal <prep>').count(), 0);
+  await btn(page, 'Edit Sunday').click(); await dlg.locator('[data-act="pe-del"]').click(); await btn(page, 'Save for every Sunday').click(); await page.getByText('Only 4 cardio days done or planned. You need 5.').waitFor();
+  await tab(page, 'Today'); await row.locator('.chainname').click(); await dlg.getByLabel('Days a week').fill('4'); await dlg.getByLabel('Minutes at least').fill('50'); await dlg.getByRole('button', { name: 'Save' }).click(); await row.getByText('0 of 4 days this week').waitFor();
+  await page.reload(); eq((await state(page)).chains.filter((c) => c.type === 'cardio').length, 1); eq(errors, []); await ctx.close();
+});
+
 test('garmin: a screenshot is read on the phone, checked, saved, corrected and undone, and typing works offline', async () => {
   const { ctx, page, errors } = await moved(); let asked = 0, up = true;
   // Stands in for the reader: the same words and boxes the real one gives for a two-column screen.

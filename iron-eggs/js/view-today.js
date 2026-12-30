@@ -1,6 +1,6 @@
 // The daily screen: weight, chains, food and workout.
 import { save } from './store.js';
-import { S, ask, card, closeSheet, field, on, onSubmit, render, sheet, toast, ui } from './ui.js';
+import { S, ask, card, closeSheet, field, on, onSubmit, render, seg, sheet, toast, ui } from './ui.js';
 import { addDays, dowLetter, esc, fmtDate, plural, shortDate, today, weekStart } from './util.js';
 import { chainStatus, mark } from './chains.js';
 import { STYLES, blockDay, blockOn, isCarbDay, nextBlock, sortBlocks } from './blocks.js';
@@ -10,12 +10,14 @@ import { burnToday } from './view-burn.js';
 import { planNext } from './view-day.js';
 import { garminCard } from './view-garmin.js';
 import { workoutCard } from './view-train.js';
+import { cardioTick, planCard, viewWeek } from './view-week.js';
 import { straightTalk } from './talk.js';
 
 function chainRow(c, d) {
   const s = S(), st = chainStatus(c, s, d), log = s.chainLog[c.id] || {}, name = `<button class="chainname" data-act="chain" data-id="${esc(c.id)}"><b>${esc(c.name)}</b><span class="muted">`;
   const count = (n, w) => `<span class="count"><b>${n}</b><small>${w}</small></span>`;
   if (st.waiting) return `<li>${count('–', 'days')}${name}Starts ${shortDate(c.since)}</span></button></li>`;
+  if (c.type === 'cardio') return `<li>${count(st.weeks, st.weeks === 1 ? 'week' : 'weeks')}${name}${st.done} of ${st.target} days this week</span></button>${cardioTick(d)}</li>`;
   if (c.type === 'gym') return `<li>${count(st.weeks, st.weeks === 1 ? 'week' : 'weeks')}${name}${st.done} of ${st.target} sessions this week</span></button><span class="pips" aria-hidden="true">${Array.from({ length: Math.max(st.target, st.done) }, (_, i) => `<i class="${i < st.done ? 'on' : ''}"></i>`).join('')}</span></li>`;
   if (c.type === 'clean') {
     const b = blockOn(s.blocks, d), late = new Date().getHours() >= 17, carb = isCarbDay(b, d);
@@ -49,8 +51,9 @@ function talkCard(d) {
   return card('Straight talk', `<p class="say">${esc(t.say)}</p><p>${esc(t.fix)}</p><div class="${act ? 'grid2' : 'form'}">${act}<button data-act="talk-seen">Got it</button></div>`, '', `talk ${t.good ? 'good' : ''}`);
 }
 export function viewToday() {
-  const d = today();
-  return `${finishedBlock(d)}${weightCard(d)}${talkCard(d)}${burnToday(d)}${chainsCard(d)}
+  const d = today(), top = seg('today-tab', [['day', 'Today'], ['week', 'Week']], ui.today || 'day', 'Show');
+  if (ui.today === 'week') return `${top}${viewWeek()}`;
+  return `${top}${finishedBlock(d)}${weightCard(d)}${planCard(d)}${talkCard(d)}${burnToday(d)}${chainsCard(d)}
   ${card('Food', `${foodSummary(d)}${planNext(d)}${quickMeals(d)}<div class="grid2">${repeatButton(d)}<button data-act="go" data-v="food">More ways to add</button></div><button data-act="scan">Scan a barcode</button>${mealList(d)}${scores(d)}`, blockLine(d))}
   ${garminCard(d)}${workoutCard()}${weeklyCard()}`;
 }
@@ -73,18 +76,19 @@ on({
 export function openChain(id) {
   const s = S(), c = s.chains.find((x) => x.id === id), d = today(), st = chainStatus(c, s, d), log = s.chainLog[id] || {};
   const days = Array.from({ length: 14 }, (_, i) => addDays(d, i - 13)).filter((x) => x >= c.since);
-  const about = { gym: `Counts weeks with ${c.target} completed sessions, Monday to Sunday, so rest days don't break it. It ticks itself when you complete a session.`, clean: 'Counts the days you answered yes. A no breaks it. A day you didn\'t answer does neither.', tap: 'Days count on their own. A forgotten tick doesn\'t break it. Only a slip does.' }[c.type];
-  sheet(c.name, `<p>${about}</p>${st.waiting ? `<p><b>Starts ${fmtDate(c.since)}.</b></p>` : `<p>Best: <b>${plural(st.best, c.type === 'gym' ? 'week' : 'day')}</b></p>`}
+  const weekly = c.type === 'gym' || c.type === 'cardio';
+  const about = { cardio: `Counts weeks with ${c.target} days of fasted cardio, Monday to Sunday, at least ${c.mins} minutes in one go. Other days off can't break it.`, gym: `Counts weeks with ${c.target} completed sessions, Monday to Sunday, so rest days don't break it. It ticks itself when you complete a session.`, clean: 'Counts the days you answered yes. A no breaks it. A day you didn\'t answer does neither.', tap: 'Days count on their own. A forgotten tick doesn\'t break it. Only a slip does.' }[c.type];
+  sheet(c.name, `<p>${about}</p>${st.waiting ? `<p><b>Starts ${fmtDate(c.since)}.</b></p>` : `<p>Best: <b>${plural(st.best, weekly ? 'week' : 'day')}</b></p>`}
     ${c.added && c.type === 'tap' ? '<p class="note">This chain wasn\'t in the current app, so it starts from the day you moved over. Set the real date below.</p>' : ''}
-    ${c.type !== 'gym' && days.length ? `<p class="muted">Last ${plural(days.length, 'day')}. Tap to change: ✓ kept, ✕ ${c.type === 'clean' ? 'off plan' : 'slipped'}, blank not answered.</p><div class="strip">${days.map((x) => `<button data-act="chain-day" data-id="${esc(id)}" data-d="${x}" class="${log[x] || ''}" aria-label="${fmtDate(x)}: ${log[x] === 'y' ? 'kept' : log[x] === 'n' ? 'slipped' : 'not answered'}"><small>${dowLetter(x)}</small>${log[x] === 'y' ? '✓' : log[x] === 'n' ? '✕' : '·'}</button>`).join('')}</div>` : ''}
+    ${c.type === 'cardio' ? '<button class="primary" data-act="cardio">Log cardio</button>' : ''}${!weekly && days.length ? `<p class="muted">Last ${plural(days.length, 'day')}. Tap to change: ✓ kept, ✕ ${c.type === 'clean' ? 'off plan' : 'slipped'}, blank not answered.</p><div class="strip">${days.map((x) => `<button data-act="chain-day" data-id="${esc(id)}" data-d="${x}" class="${log[x] || ''}" aria-label="${fmtDate(x)}: ${log[x] === 'y' ? 'kept' : log[x] === 'n' ? 'slipped' : 'not answered'}"><small>${dowLetter(x)}</small>${log[x] === 'y' ? '✓' : log[x] === 'n' ? '✕' : '·'}</button>`).join('')}</div>` : ''}
     ${c.type === 'tap' && !st.waiting && log[d] !== 'n' ? `<button class="danger" data-act="slip" data-id="${esc(id)}">I slipped today</button>` : ''}
-    <form data-form="chain" data-id="${esc(id)}" class="form">${field('Day 1', 'name="since" type="date" required', c.since)}${c.type === 'gym' ? field('Sessions a week', 'name="target" inputmode="numeric" required', c.target) : ''}<button>Save</button></form>
+    <form data-form="chain" data-id="${esc(id)}" class="form">${field('Day 1', 'name="since" type="date" required', c.since)}${c.type === 'gym' ? field('Sessions a week', 'name="target" inputmode="numeric" required', c.target) : c.type === 'cardio' ? `<div class="grid2">${field('Days a week', 'name="target" inputmode="numeric" required', c.target)}${field('Minutes at least', 'name="mins" inputmode="numeric" required', c.mins)}</div>` : ''}<button>Save</button></form>
     <button class="quiet" data-act="chain-hide" data-id="${esc(id)}">${c.archived ? 'Show on Today again' : 'Hide from Today'}</button>`);
 }
 onSubmit({
   chain: (f, form) => {
     const c = S().chains.find((x) => x.id === form.dataset.id), n = Number(f.get('target'));
-    const go = () => { c.since = f.get('since'); delete c.added; if (c.type === 'gym' && n >= 1 && n <= 14) c.target = Math.round(n); save(); closeSheet(); render(); };
+    const go = () => { c.since = f.get('since'); delete c.added; if (c.type === 'gym' && n >= 1 && n <= 14) c.target = Math.round(n); if (c.type === 'cardio') { const m = Number(f.get('mins')); if (n >= 1 && n <= 7) c.target = Math.round(n); if (m >= 5 && m <= 180) c.mins = Math.round(m); } save(); closeSheet(); render(); };
     if (f.get('since') > c.since && c.since <= today()) ask(`Move day 1 of ${c.name} to ${fmtDate(f.get('since'))}? The count gets shorter.`, 'Move it', go); else go();
   },
   'chain-new': (f) => { S().chains.push({ id: `c-${Date.now().toString(36)}`, name: String(f.get('name')).trim(), since: f.get('since'), type: 'tap' }); save(); closeSheet(); render(); },
