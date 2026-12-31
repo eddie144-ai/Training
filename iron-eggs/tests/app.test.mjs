@@ -332,8 +332,19 @@ test('next weight: shown on the log, filled in, and moves up after a full sessio
   for (const n of [1, 2]) { await page.getByLabel(`Test press, set ${n}, kg`).fill('50'); await page.getByLabel(`Test press, set ${n}, reps`).fill('8'); }
   await btn(page, 'Complete session').click(); await tab(page, 'Train'); await page.locator('[data-ch="day"]').selectOption({ label: 'Workout 4 Jan' });
   await page.locator('.next.up').getByText('52.5 kg').waitFor(); eq(await page.getByLabel('Test press, set 1, kg').getAttribute('placeholder'), '52.5');
+  eq([await page.getByLabel('Test press, set 1, reps').getAttribute('placeholder'), (await page.locator('.targets').innerText()).replace(/\s+/g, ' ')], ['8', 'Today’s targets ↑ Go up Test press 52.5 kg']);
   await page.getByLabel('Test press, set 2, kg').fill('51'); await btn(page, 'Use 52.5 kg').click(); await shot(page, 'next');
   eq([await page.getByLabel('Test press, set 1, kg').inputValue(), await page.getByLabel('Test press, set 2, kg').inputValue()], ['52.5', '51'], 'a typed weight stays');
+  eq(errors, []); await ctx.close();
+});
+
+test('next time: a lift done on two days of a routine shows and fills that day’s own last session', async () => {
+  const { ctx, page, errors } = await moved({ time: '2027-01-11T18:00:00' });
+  await tab(page, 'Train'); await btn(page, 'Browse', true).click(); const h = page.locator('.prog', { hasText: 'Heavy Fours' }); await h.locator('.proghead').click(); await btn(h, 'Use this programme').click();
+  await page.evaluate(() => { const s = JSON.parse(localStorage['ironeggs.v2']), p = s.programs['r-heavy'], log = (day, date, kg, reps) => { const d = p.days.find((x) => x.name === day), e = d.exercises.find((x) => x.name === 'Leg Press'); s.workouts.push({ id: date, date, at: `${date}T18:00:00Z`, programId: p.id, programName: p.name, dayId: d.id, dayName: d.name, entries: [{ exId: e.id, name: e.name, sets: [{ kg, reps }, { kg, reps }] }] }); }; log('Squat day', '2027-01-04', 150, 10); log('Deadlift day', '2027-01-07', 170, 8); localStorage['ironeggs.v2'] = JSON.stringify(s); });
+  await page.reload(); await tab(page, 'Train'); await page.locator('[data-ch="day"]').selectOption(await page.locator('[data-ch="day"] option', { hasText: 'Squat day' }).getAttribute('value'));
+  const ex = page.locator('.ex', { hasText: 'Leg Press' }); await ex.getByText('Last time on this day').waitFor(); await ex.locator('.next.up').getByText('152.5 kg').waitFor();
+  await btn(ex, 'Same as last time').click(); eq([await page.getByLabel('Leg Press, set 1, kg').inputValue(), await page.getByLabel('Leg Press, set 1, reps').inputValue()], ['150', '10']);
   eq(errors, []); await ctx.close();
 });
 

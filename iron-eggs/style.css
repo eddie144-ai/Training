@@ -134,7 +134,7 @@ details[open] > summary::before { content: "−"; }
 .meter i { display: block; height: 100%; background: var(--yolk); }
 .rows select[data-ch="bal-group"] { flex: none; width: 132px; }
 .next { border-left: 3px solid var(--line); padding-left: 10px; }
-.next.up { border-color: var(--yolk); }
+.next.up, .next.more, .next.harder { border-color: var(--yolk); }
 .chk { color: var(--yolk); }
 .note button { background: var(--bg); width: 100%; margin-top: 8px; }
 .recipes { display: grid; gap: 8px; }
