@@ -465,12 +465,32 @@ test('next weight: up, stay, down, after a break, and from a best lift', () => {
   day('2027-01-18', [72.5, 5], [72.5, 5]); assert.deepEqual(go('2027-01-20'), ['down', 70]);
   day('2027-01-21', [100, 2]); assert.deepEqual(go('2027-01-22'), ['down', 87.5], 'a heavy single day turns into a working weight');
   day('2027-01-23', [12, 8]); assert.deepEqual(go('2027-01-24'), ['up', 13], 'small steps for light weights');
-  for (const x of [{ reps: 'failure' }, { reps: '45 s' }, { reps: '12, 10, 8' }, { tech: TECHNIQUES[0].id }, { plan: [{ kg: 50, reps: '8' }, { kg: 60, reps: '8' }], reps: '8' }]) assert.equal(go('2027-01-24', { ...e, ...x }), null, JSON.stringify(x));
+  for (const x of [{ reps: '12, 10, 8' }, { reps: '30 m' }, { tech: TECHNIQUES[0].id }, { plan: [{ kg: 50, reps: '8' }, { kg: 60, reps: '8' }], reps: '8' }]) assert.equal(go('2027-01-24', { ...e, ...x }), null, JSON.stringify(x));
   assert.deepEqual(N.repRange('15/side'), [15, 15]);
   const p = gym(); p.workouts = []; p.programs = { x: { days: [{ exercises: [{ id: 'low', reps: '6–8' }, { id: 'high', reps: '10–12' }] }] } };
   const did = (exId, kg, reps) => { p.workouts = [{ id: 'a', date: '2027-01-08', at: '2027-01-08T18:00:00Z', programId: 'x', entries: [{ exId, name: 'Row', sets: [{ kg, reps }] }] }]; }, ask = (reps) => { const r = N.nextLift(p, { sets: 1, reps }, 'Row', '2027-01-12'); return [r.move, r.kg]; };
   did('low', 70, 8); assert.deepEqual(ask('10–12'), ['down', 62.5], 'a phase with more reps starts lighter'); did('high', 50, 12); assert.deepEqual(ask('6–8'), ['up', 55]);
   did('low', 70, 5); assert.deepEqual(ask('6–8'), ['same', 70]);
+});
+
+test('next time: each day of a routine builds on itself, and reps or seconds climb when there is no weight', () => {
+  const s = gym(); s.workouts = []; s.programs = { x: { days: [{ exercises: [{ id: 'a', reps: '8–10' }, { id: 'b', reps: '6–8' }] }] } };
+  const log = (date, exId, name, ...sets) => s.workouts.push({ id: date + exId, date, at: `${date}T18:00:00Z`, programId: 'x', entries: [{ exId, name, sets: sets.map(([kg, reps]) => ({ kg, reps })) }] });
+  const ask = (id, name, reps, date) => N.nextLift(s, { id, name, sets: 3, reps }, name, date);
+  let a = 100, b = 120;
+  for (let w = 0; w < 6; w++) { // Leg Press twice a week, every set reaching the top
+    const d1 = `2027-01-${String(1 + w * 4).padStart(2, '0')}`, d2 = `2027-01-${String(3 + w * 4).padStart(2, '0')}`;
+    if (w) { assert.equal(ask('a', 'Leg Press', '8–10', d1).kg, a += 2.5); assert.equal(ask('b', 'Leg Press', '6–8', d2).kg, b += 2.5); }
+    log(d1, 'a', 'Leg Press', [a, 10], [a, 10]); log(d2, 'b', 'Leg Press', [b, 8], [b, 8]);
+  }
+  log('2027-02-01', 'c', 'Row', [60, 8], [60, 7], [60, 6]);
+  let n = ask('c', 'Row', '6–8', '2027-02-04'); assert.deepEqual([n.move, n.kg, n.reps, N.aimFor(n, 3)], ['same', 60, [8, 7, 7], 6]);
+  log('2027-02-04', 'c', 'Row', [60, 8], [60, 8], [60, 8]); n = ask('c', 'Row', '6–8', '2027-02-08'); assert.deepEqual([n.move, n.kg, N.aimFor(n, 0)], ['up', 62.5, 6]);
+  const free = (reps, ...sets) => { s.workouts = []; log('2027-02-01', 'd', 'Hold', ...sets.map((r) => [null, r])); const r = ask('d', 'Hold', reps, '2027-02-04'); return [r.move, r.aim]; };
+  assert.deepEqual(free('10–15', 12, 10, 10), ['more', '12, 11, 10']); assert.deepEqual(free('10–15', 15, 15), ['harder', '2 × 10']); assert.deepEqual(free('10–15', 9, 12), ['more', '10, 12']);
+  assert.deepEqual(free('45 s', 45, 45), ['more', '50, 45 s']); assert.deepEqual(free('30–60 s', 60, 58), ['more', '2 × 60 s']); assert.deepEqual(free('to failure', 20, 14), ['more', '20, 15']);
+  assert.equal(ask('d', 'Hold', '10–15', '2027-03-20').move, 'same', 'a long break'); assert.equal(ask('z', 'Never done', '10–15', '2027-02-04'), null);
+  assert.deepEqual([N.timeRange('45 s'), N.timeRange('30–45 s/side'), N.timeRange('8'), N.repRange('8 each way')], [[45, 60], [30, 45], null, [8, 8]]);
 });
 
 // ---- weekly balance

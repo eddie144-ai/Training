@@ -75,7 +75,9 @@ logging back on.
 
 **What to lift next:** each exercise on the log gets a weight from its last sessions (`js/next.js`). Every set at the
 heaviest weight reaching the top of the rep range moves it up 2.5 kg (1 kg under 20 kg). Missing the bottom twice running,
-or by a third, brings it down. When the programme moves to a new rep range, the weight is converted to match. With no sessions it starts a little under the best lift. Reps with no range, special
+or by a third, brings it down. When the programme moves to a new rep range, the weight is converted to match. With no sessions it starts a little under the best lift.
+In between, the aim is one more rep than last time. Exercises with no weight climb in reps, and holds in steps of 5 seconds.
+A lift done on two days of a routine builds on its own last session for that day, if that was within 3 weeks. Special
 techniques and plans with a different weight each set get no suggestion.
 
 **Saved videos:** **Train → Videos** keeps links to workout videos (`js/videos.js`), loaded from a JSON list, pasted, or
