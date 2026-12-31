@@ -671,6 +671,9 @@ test('ready-made workouts: every exercise is known, none is saved until used, an
     const z = Wk.sizeUp(s, d); assert.ok(z.sets > 0 && z.mins >= 10 && z.mins <= 90, `${p.name}, ${d.name}: ${z.mins} min`);
   }
   assert.ok(Wk.sizeUp(s, ready.find((p) => p.id === 'r-short').days[0]).mins <= 30);
+  const sheet = Object.fromEntries(ready.map((p) => [p.id, p.days.map((d) => d.exercises.reduce((a, e) => a + e.sets, 0))]));
+  assert.deepEqual([sheet['r-olympia'], sheet['r-monster'], sheet['r-shock'], sheet['r-shred']], [[29, 29, 29, 29], [25, 29, 26, 21, 28, 23], [28, 28, 25, 24, 27, 27, 16], [23, 24, 28, 28, 22, 20, 12]], 'sets as written on the pictures');
+  assert.equal(ready.find((p) => p.id === 'r-shred').days[6].finish.mins, 30);
   Wk.keep(s, 'r-phul'); assert.equal(T.activeProgram(s).id, 'my4week', 'doing one workout changes nothing else');
   s.settings.family = 'ready'; s.settings.active.ready = 'r-phul'; const p = T.activeProgram(s); assert.equal(p.id, 'r-phul'); assert.equal(T.nextDay(s, p, '2027-01-04').name, 'Upper power');
   s.workouts.push({ id: 'w', date: '2027-01-04', at: '2027-01-04T10:00:00Z', programId: 'r-phul', dayId: p.days[3].id, entries: [] }); assert.equal(T.nextDay(s, p, '2027-01-05').name, 'Upper power');

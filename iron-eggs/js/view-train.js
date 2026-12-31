@@ -114,7 +114,7 @@ function viewWorkout() {
   ${started(prog.id, day.id) ? '' : namesCard()}${todaysList(day, draft).length ? '' : card('Nothing in it yet', '<p>Add your first exercise below. What you add is kept in this workout for next time.</p>')}
   ${todaysList(day, draft).map((e, i, l) => exercise(prog, day, e, draft, maxes, i, l.length)).join('')}
   <button data-act="add-ex">+ Add an exercise</button>
-  ${card('Finish', `${seg('feel', [[1, 'Rough'], [2, 'Hard'], [3, 'OK'], [4, 'Good'], [5, 'Great']], sess.feel, 'How it felt')}<input data-in="sess-note" placeholder="Session note" aria-label="Session note" value="${esc(sess.note || '')}"><button class="primary" data-act="complete">Complete session</button>${started(prog.id, day.id) ? '<button class="quiet" data-act="clear">Clear this session</button>' : ''}`)}</div>`;
+  ${card('Finish', `${day.finish ? `<div class="note"><b>Then:</b> ${esc(day.finish.text)}<button data-act="cardio" data-kind="Incline walk" data-mins="${Number(day.finish.mins) || 15}">Log the walk</button></div>` : ''}${seg('feel', [[1, 'Rough'], [2, 'Hard'], [3, 'OK'], [4, 'Good'], [5, 'Great']], sess.feel, 'How it felt')}<input data-in="sess-note" placeholder="Session note" aria-label="Session note" value="${esc(sess.note || '')}"><button class="primary" data-act="complete">Complete session</button>${started(prog.id, day.id) ? '<button class="quiet" data-act="clear">Clear this session</button>' : ''}`)}</div>`;
 }
 const ids = () => { const { prog, day } = current(); return [prog.id, day.id]; };
 const row = (eid) => (draftOf(...ids())[eid] ||= {});

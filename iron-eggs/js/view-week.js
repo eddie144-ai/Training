@@ -74,7 +74,7 @@ function quick(d, mins = 0) {
   const u = usualCardio(S()), say = undoable(`${Math.max(u.mins, mins)} min ${u.kind.toLowerCase()} logged`);
   logCardio(S(), d, { ...u, mins: Math.max(u.mins, mins) }); save(); render(); say();
 }
-export function openCardio(d = today()) { closeSheet(); form = { date: d, ...usualCardio(S()), fasted: true }; drawCardio(); }
+export function openCardio(d = today(), set = {}) { closeSheet(); form = { date: d, ...usualCardio(S()), fasted: true, ...set }; drawCardio(); }
 function drawCardio() {
   const s = S(), f = form, had = cardioOn(s, f.date), least = leastMins(s);
   sheet('Log cardio', `<form data-form="cardio" class="form">
@@ -86,7 +86,7 @@ function drawCardio() {
     ${had.length ? `<h3>Logged that day</h3><ul class="rows">${had.map((x) => `<li><span class="grow">${esc(x.kind)}, ${x.mins} min${x.fasted ? '' : ' <span class="muted">not fasted</span>'}</span><button class="icon" data-act="cd-del" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.kind)}, ${x.mins} min">✕</button></li>`).join('')}</ul>` : ''}`, () => { form = null; });
 }
 on({
-  cardio: (el) => openCardio(el.dataset.d || today()),
+  cardio: (el) => openCardio(el.dataset.d || today(), el.dataset.mins ? { kind: el.dataset.kind, mins: Number(el.dataset.mins), fasted: false } : {}), // a walk after lifting isn't fasted
   'cardio-tick': () => { if (cardioDone(S(), today())) openCardio(); else quick(today()); },
   'cd-kind': (el) => { form.kind = el.dataset.v; drawCardio(); },
   'cd-min': (el) => { form.mins = Number(el.dataset.v); drawCardio(); },

@@ -95,7 +95,7 @@ export const fromSession = (w) => ({ name: `${w.dayName || w.programName || 'Wor
   .map(({ e, sets }) => setPlan({ name: e.name, note: '', ss: false, tech: '' }, sets.map((x) => ({ kg: x.kg, reps: x.reps != null ? String(x.reps) : x.hold != null ? `${x.hold} s` : '' })))) });
 export function addWorkouts(s, days, name) {
   const prog = (s.programs[MINE] ||= { id: MINE, family: 'custom', name: 'My workouts', days: [], edited: true });
-  const made = days.map((d) => ({ id: uid(), name: (d.name || String(name || '').trim() || 'My workout').slice(0, 60), exercises: d.exercises.map((e) => ({ id: uid(), libId: '', tech: '', ...e })) }));
+  const made = days.map((d) => ({ id: uid(), name: (d.name || String(name || '').trim() || 'My workout').slice(0, 60), ...(d.finish ? { finish: { ...d.finish } } : {}), exercises: d.exercises.map((e) => ({ id: uid(), libId: '', tech: '', ...e })) }));
   prog.days.push(...made);
   return made[0] || null;
 }

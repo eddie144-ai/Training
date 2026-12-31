@@ -562,6 +562,9 @@ test('no dairy: set ahead, changes recipes from its first day, and a barcode say
 test('browse: each programme on its own card, one workout for today, and a new programme to follow', async () => {
   const { ctx, page, errors } = await moved({ time: '2027-01-05T12:00:00' }), prog = (n) => page.getByRole('region', { name: n });
   await tab(page, 'Train'); await btn(page, 'Browse', true).click(); assert(await page.locator('.prog').count() >= 20); eq(await page.locator('.progbody').count(), 1, 'only the one in use starts open'); await shot(page, 'browse'); 
+  await btn(page, 'Size', true).click(); await prog('90s Mass Monster').locator('.proghead').click(); await shot(page, 'browse-monster'); await prog('90s Mass Monster').getByRole('button', { name: 'Chest and calves' }).click(); await page.getByText('15 min treadmill walk, 3.0 mph, incline 8').waitFor(); await shot(page, 'sheet-monster');
+  await btn(page, 'Copy to My workouts').click(); await btn(page, 'Log the walk').click(); eq([await page.getByLabel('Fasted: no food before it').isChecked(), await page.getByRole('dialog').getByLabel('Minutes', { exact: true }).last().inputValue()], [false, '15']); await btn(page, 'Close').click();
+  await btn(page, 'Browse', true).click(); eq(Object.keys((await state(page)).programs).some((k) => k.startsWith('r-')), false);
   await btn(page, 'Kettlebell', true).click(); eq(await page.locator('.prog').count(), 4); await prog('Swings and Get-Ups').locator('.proghead').click(); await shot(page, 'browse-bells');
   await btn(page, 'Quick or away', true).click(); await prog('Half an Hour').locator('.proghead').click(); await shot(page, 'browse-quick'); eq(Object.keys((await state(page)).programs).some((k) => k.startsWith('r-')), false, 'looking saves nothing');
   await prog('Half an Hour').getByRole('button', { name: 'Upper body' }).click(); await shot(page, 'sheet-workout'); await btn(page, 'Do this workout').click();

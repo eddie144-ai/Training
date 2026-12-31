@@ -35,11 +35,11 @@ on({
     const { p, d } = find(el), z = sizeUp(S(), d), at = `data-p="${esc(p.id)}" data-id="${esc(d.id)}"`;
     sheet(d.name, `<div class="wkpeek c${colourOf(S(), p.id)}"><b>${esc(p.name)}</b><span class="muted">${facts(z)}</span></div>
       <button class="primary" data-act="br-do" ${at}>Do this workout</button>
-      <ul class="rows">${d.exercises.map((e) => `<li><span class="grow">${esc(e.name)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}${e.ss ? '<br><span class="muted">Superset with the next one</span>' : ''}</span><b>${esc(planText(e))}</b></li>`).join('')}</ul>
+      <ul class="rows">${d.exercises.map((e) => `<li><span class="grow">${esc(e.name)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}${e.ss ? '<br><span class="muted">Superset with the next one</span>' : ''}</span><b>${esc(planText(e))}</b></li>`).join('')}${d.finish ? `<li><span class="grow">To finish<br><span class="muted">${esc(d.finish.text)}</span></span></li>` : ''}</ul>
       ${p.id === MINE ? '' : `<button data-act="br-copy" ${at}>Copy to My workouts</button><p class="muted">A copy is yours to rename and change. The original stays as it is.</p>`}`);
   },
   'br-do': (el) => { const { p, d } = find(el); keep(S(), p.id); go(d.id); },
-  'br-copy': (el) => { const { d } = find(el), made = addWorkouts(S(), [{ name: d.name, exercises: d.exercises.map((e) => ({ ...clone(e), id: uid() })) }], ''); go(made.id); toast(`${d.name} copied to My workouts`); },
+  'br-copy': (el) => { const { d } = find(el), made = addWorkouts(S(), [{ name: d.name, finish: d.finish, exercises: d.exercises.map((e) => ({ ...clone(e), id: uid() })) }], ''); go(made.id); toast(`${d.name} copied to My workouts`); },
   prog: (el) => {
     const p = keep(S(), el.dataset.id), st = S().settings;
     if (!p) return;
