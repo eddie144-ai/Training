@@ -671,8 +671,35 @@ test('ready-made workouts: every exercise is known, none is saved until used, an
     const z = Wk.sizeUp(s, d); assert.ok(z.sets > 0 && z.mins >= 10 && z.mins <= 90, `${p.name}, ${d.name}: ${z.mins} min`);
   }
   assert.ok(Wk.sizeUp(s, ready.find((p) => p.id === 'r-short').days[0]).mins <= 30);
+  const sheet = Object.fromEntries(ready.map((p) => [p.id, p.days.map((d) => d.exercises.reduce((a, e) => a + e.sets, 0))]));
+  assert.deepEqual([sheet['r-olympia'], sheet['r-monster'], sheet['r-shock'], sheet['r-shred']], [[29, 29, 29, 29], [25, 29, 26, 21, 28, 23], [28, 28, 25, 24, 27, 27, 16], [23, 24, 28, 28, 22, 20, 12]], 'sets as written on the pictures');
+  assert.equal(ready.find((p) => p.id === 'r-shred').days[6].finish.mins, 30);
   Wk.keep(s, 'r-phul'); assert.equal(T.activeProgram(s).id, 'my4week', 'doing one workout changes nothing else');
   s.settings.family = 'ready'; s.settings.active.ready = 'r-phul'; const p = T.activeProgram(s); assert.equal(p.id, 'r-phul'); assert.equal(T.nextDay(s, p, '2027-01-04').name, 'Upper power');
   s.workouts.push({ id: 'w', date: '2027-01-04', at: '2027-01-04T10:00:00Z', programId: 'r-phul', dayId: p.days[3].id, entries: [] }); assert.equal(T.nextDay(s, p, '2027-01-05').name, 'Upper power');
   assert.equal(T.restSeconds(s, 'Bench Press', 180), 180); const list = Wk.shelf(s, p); list.slice(1).forEach((x, i) => { if (x.family === 'ready' && list[i].family === 'ready' && i > 0 && x.id !== 'r-park') assert.notEqual(Wk.colourOf(s, x.id), Wk.colourOf(s, list[i].id)); });
+});
+
+const Wq = await import('../js/week.js'), Imp = await import('../js/importer.js');
+test('fasted cardio: whole weeks of 5 days, 30 minutes in one go, and a short first week', () => {
+  const s = normalise({ settings: {}, chains: C.setupChains([], NOW) }); C.addCardioChain(s, '2026-12-30'); C.addCardioChain(s, '2026-12-30');
+  const c = s.chains.filter((x) => x.type === 'cardio'); assert.deepEqual([c.length, c[0].since, s.chains.findIndex((x) => x.type === 'cardio')], [1, '2027-01-01', s.chains.findIndex((x) => x.type === 'gym') + 1]);
+  const go = (d, mins = 30, fasted = true) => Wq.logCardio(s, d, { mins, kind: 'Walk', fasted }), st = (d) => C.chainStatus(c[0], s, d);
+  go('2026-12-31'); go('2027-01-01'); assert.deepEqual([st('2027-01-01').done, st('2027-01-01').target], [1, 2], 'Fri to Sun of 5 a week is 2');
+  go('2027-01-02'); assert.equal(st('2027-01-03').weeks, 1);
+  go('2027-01-04'); go('2027-01-04'); go('2027-01-05', 20); go('2027-01-05', 15); go('2027-01-06', 60, false); assert.equal(st('2027-01-06').done, 1, 'twice in a day, too short and not fasted add nothing');
+  for (const d of ['07', '08', '09', '10']) go(`2027-01-${d}`); assert.deepEqual([st('2027-01-10').weeks, st('2027-01-12').weeks, st('2027-01-18').weeks], [2, 2, 0]);
+  assert.deepEqual(Wq.cardioLeft(s, '2027-01-12'), { need: 5, days: 6 });
+  s.settings.cardioLast = { mins: 20, kind: 'Bike' }; assert.deepEqual(Wq.usualCardio(s), { kind: 'Bike', mins: 30 }, 'one tap never logs too little');
+});
+test('the plan: a day can change once or every week, move to another day, and survives a backup and a fresh start', () => {
+  const s = normalise({ settings: {}, chains: C.setupChains([], NOW) }); C.addCardioChain(s, NOW); const names = (d) => Wq.itemsOn(s, d).map((x) => x.name);
+  const w = Wq.weekView(s, '2027-01-04'); assert.deepEqual([w.cardio.planned, w.cardio.need, w.gym.planned, w.gym.need], [5, 5, 4, 4]); assert.deepEqual(s.week, {}, 'looking saves nothing');
+  Wq.saveDay(s, '2027-01-04', [...Wq.itemsOn(s, '2027-01-04').map((x) => (x.type === 'gym' ? { ...x, to: 7 } : x)), { id: 'q', type: 'other', name: ' Meal prep ', time: '06:00' }, { id: 'e', type: 'other', name: ' ' }], false);
+  assert.deepEqual([names('2027-01-04'), names('2027-01-10'), names('2027-01-11'), names('2027-01-17')], [['Meal prep', 'Fasted cardio'], ['Gym'], ['Fasted cardio', 'Gym'], []]);
+  Wq.saveDay(s, '2027-01-13', [{ ...Wq.itemsOn(s, '2027-01-13')[0], mins: 45, to: 4 }], true); assert.deepEqual([names('2027-01-13'), names('2027-01-20'), names('2027-01-21')], [[], [], ['Gym', 'Fasted cardio']]);
+  Wq.resetDay(s, '2027-01-04'); assert.deepEqual(names('2027-01-04'), ['Fasted cardio', 'Gym']);
+  Wq.tickOther(s, '2027-01-04', 'q'); assert.ok(Wq.isDone(s, '2027-01-04', { id: 'q', type: 'other' })); Wq.logCardio(s, '2027-01-04', { mins: 30, kind: 'Walk', fasted: false }); assert.ok(!Wq.isDone(s, '2027-01-04', { type: 'cardio', mins: 30 }));
+  const r = Imp.addMissing(normalise({ settings: {} }), s); assert.deepEqual([r.state.week, r.state.cardio.length, r.state.planDays], [s.week, 1, s.planDays]);
+  const f = R.startFresh(s, '2027-01-04', Meals); assert.deepEqual([f.week, f.cardio, f.planDays, f.chains.some((c) => c.type === 'cardio')], [s.week, [], {}, true]);
 });

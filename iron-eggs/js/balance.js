@@ -16,7 +16,7 @@ const RULES = [
   [/tricep|triceo|push ?down|press ?down|skull|close grip.*(bench|press)|french press|kickback|\bdips?\b/, 'Arms'],
   [/pull ?over.*press/, 'Chest'],
   [/pull ?down.*curl|curl|bicep|forearm|wrist|zottman|preacher/, 'Arms'],
-  [/deadlift|\brows?\b|rowing|pull ?down|pull ?ups?\b|chin ?ups?\b|shrug|\blats?\b|pull ?over|back ext|hyperext/, 'Back'],
+  [/deadlift|rack pulls?\b|\brows?\b|rowing|pull ?down|pull ?ups?\b|chin ?ups?\b|shrug|\blats?\b|pull ?over|back ext|hyperext/, 'Back'],
   [/turkish|\bget ?ups?\b|snatch|thruster|\bjerks?\b/, 'Shoulders'],
   [/kettlebell.*\bcleans?$/, 'Legs'],
   [/windmill|suitcase/, 'Core'],

@@ -1,13 +1,15 @@
-// Chains. Three kinds:
+// Chains. Four kinds:
 //   tap   - abstinence. Day 1 is the start date and days count on their own, as in the old app. A tap confirms a
 //           day; a forgotten tap never breaks the chain. Only a recorded slip does, and day 1 is then the day after.
 //   gym   - whole weeks (Monday to Sunday) with 4 completed sessions, so rest days can't break it.
 //   clean - an evening yes or no. Yes counts, no breaks, an unanswered day does neither.
+//   cardio - whole weeks with enough days of fasted cardio, each day needing one go of at least `mins` minutes.
 // Answers live in state.chainLog[chainId][date] = 'y' | 'n'.
 import { addDays, daysBetween, isDay, weekStart } from './util.js';
 
 export const NEW_YEAR = '2027-01-01';
 export const GYM_TARGET = 4;
+export const CARDIO = { id: 'cardio', name: 'Fasted cardio', type: 'cardio', target: 5, mins: 30 };
 export const WEED_SINCE = '2026-07-07'; // the start date the current app seeds for No weed
 
 const isWeed = (c) => c.id === 'weed' || /\bweed\b/i.test(c.name);
@@ -27,6 +29,15 @@ export function setupChains(old, date) {
     { id: 'gym', name: 'Gym', since: NEW_YEAR, type: 'gym', target: GYM_TARGET },
     { id: 'clean', name: 'Clean eating', since: NEW_YEAR, type: 'clean' },
     ...list.filter((c) => !['gym', 'clean'].includes(c.id))];
+}
+
+// Added once, after Gym. Hiding it later sticks.
+export function addCardioChain(s, date) {
+  if (s.settings.cardioChain || !s.chains.length) return;
+  s.settings.cardioChain = true;
+  if (s.chains.some((c) => c.type === 'cardio')) return;
+  const at = s.chains.findIndex((c) => c.type === 'gym'), c = { ...CARDIO, since: date > NEW_YEAR ? date : NEW_YEAR };
+  s.chains.splice(at < 0 ? s.chains.length : at + 1, 0, c);
 }
 
 function slipsOf(chain, log, date) {
@@ -59,11 +70,16 @@ export function weekTarget(chain, monday) {
   const left = 7 - daysBetween(monday, chain.since);
   return Math.max(1, Math.round((target * left) / 7));
 }
+// The dates with one fasted go of at least that long.
+export const cardioDays = (list, mins) => new Set((list || []).filter((x) => x && isDay(x.date) && x.fasted && x.mins >= mins).map((x) => x.date));
 export function gymStatus(chain, workouts, date) {
+  return weeksStatus(chain, (workouts || []).filter((w) => isDay(w.date) && realSession(w)).map((w) => w.date), date);
+}
+function weeksStatus(chain, dates, date) {
   const count = {};
-  for (const w of workouts || []) {
-    if (!isDay(w.date) || w.date < chain.since || w.date > date || !realSession(w)) continue;
-    const k = weekStart(w.date);
+  for (const d of dates) {
+    if (d < chain.since || d > date) continue;
+    const k = weekStart(d);
     count[k] = (count[k] || 0) + 1;
   }
   const now = weekStart(date);
@@ -80,6 +96,7 @@ export function gymStatus(chain, workouts, date) {
 export function chainStatus(chain, state, date) {
   const log = state.chainLog?.[chain.id];
   if (chain.type === 'gym') return gymStatus(chain, state.workouts, date);
+  if (chain.type === 'cardio') return weeksStatus(chain, [...cardioDays(state.cardio, Number(chain.mins) || CARDIO.mins)], date);
   if (chain.type === 'clean') return cleanStatus(chain, log, date);
   return tapStatus(chain, log, date);
 }

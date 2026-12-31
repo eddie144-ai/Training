@@ -33,6 +33,10 @@ muscle group, then search. A session in History can be done again as a workout.
 **Exercise names:** `js/names.js` spots misspellings, uneven capitals, and opposite moves counted as one exercise. Nothing
 changes until it's accepted, and history and best lifts move with the name.
 
+**Cardio and the week:** `js/week.js`. The Fasted cardio chain counts whole weeks with 5 days of 30 minutes or more.
+Today > Week shows the plan. `state.week` repeats, and `state.planDays` holds single days that differ from it. Cardio
+and gym tick themselves from the log.
+
 **Workouts:** `js/workouts.js` holds ready-made programmes. One is copied into your data only when you do a workout from it
 or follow it. Train > Browse shows every programme on its own card with its own colour.
 

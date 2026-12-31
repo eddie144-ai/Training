@@ -35,7 +35,7 @@ setPainter(() => {
   window.scrollTo(0, shown === ui.tab ? y : 0);
   shown = ui.tab;
 });
-on({ go: (el) => { ui.tab = el.dataset.v; closeSheet(); render(); } });
+on({ go: (el) => { ui.tab = el.dataset.v; ui.today = 'day'; ui.week = 0; closeSheet(); render(); } });
 
 const typing = () => !!$('sheet-wrap') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
 function catchUp() {
