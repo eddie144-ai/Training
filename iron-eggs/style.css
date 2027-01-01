@@ -111,7 +111,7 @@ details[open] > summary::before { content: "−"; }
 .count b { font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
 .count small { color: var(--muted); font-size: 12px; }
 .chainname { flex: 1; min-width: 0; background: none; padding: 4px 0; display: grid; justify-items: start; text-align: left; gap: 0; line-height: 1.3; }
-.tick { width: 56px; min-height: 52px; flex: none; font-size: 22px; padding: 0; color: transparent; background: var(--bg); border: 2px solid var(--line); }
+.tick { width: 56px; min-height: 52px; flex: none; font-size: 22px; padding: 0; color: var(--line); background: var(--bg); border: 2px solid var(--muted); }
 .tick[aria-pressed="true"], .yesno [data-v="y"][aria-pressed="true"] { background: var(--good); border-color: var(--good); color: #06200f; }
 .yesno { display: flex; gap: 6px; flex: none; }
 .yesno button { min-width: 52px; padding: 0 8px; background: var(--bg); border: 2px solid var(--line); }
@@ -293,6 +293,8 @@ nav [aria-current] { color: var(--text); box-shadow: inset 0 3px 0 var(--yolk); 
 /* Today's plan and the week */
 .plan-today { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .plan-today li { display: flex; align-items: center; gap: 10px; min-height: 56px; font-weight: 600; }
+.planrow { flex: 1; min-height: 60px; padding: 4px 0; gap: 10px; background: none; text-align: left; }
+.planrow .tick { display: grid; place-items: center; border-radius: 10px; }
 .plan-today .muted { font-weight: 400; }
 .plan-today .done .grow { text-decoration: line-through; opacity: .65; }
 .when:empty { display: none; }

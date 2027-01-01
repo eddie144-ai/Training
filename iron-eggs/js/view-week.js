@@ -2,17 +2,18 @@
 import { app, save } from './store.js';
 import { S, card, closeSheet, field, on, onChange, onInput, onSubmit, render, sheet, toast, ui } from './ui.js';
 import { addDays, clone, esc, fmtDate, num, shortDate, today, uid, weekStart } from './util.js';
-import { CARDIO_KINDS, DAYS, cardioDone, cardioLeft, cardioOn, dayNo, isDone, isOneOff, itemsOn, leastMins, logCardio, resetDay, saveDay, tickOther, usualCardio, weekView } from './week.js';
+import { CARDIO_KINDS, DAYS, cardioDone, cardioLeft, cardioOn, dayNo, isDone, isOneOff, itemsOn, leastMins, logCardio, resetDay, saveDay, tickOther, untickCardio, usualCardio, weekView } from './week.js';
 
 const what = (x) => `${esc(x.name)}${x.type === 'cardio' ? ` <span class="muted">${x.mins} min</span>` : ''}`;
-const undoable = (text) => { const s = S(), was = clone({ cardio: s.cardio, week: s.week, planDays: s.planDays, planDone: s.planDone, last: s.settings.cardioLast || null }); return () => toast(text, () => { const { last, ...x } = was; Object.assign(app.S, x); if (last) app.S.settings.cardioLast = last; else delete app.S.settings.cardioLast; save(); render(); }); };
+const undoable = (text) => { const s = S(), was = clone({ cardio: s.cardio, week: s.week, planDays: s.planDays, planDone: s.planDone, last: s.settings.cardioLast || null }); return (now = text) => toast(now, () => { const { last, ...x } = was; Object.assign(app.S, x); if (last) app.S.settings.cardioLast = last; else delete app.S.settings.cardioLast; save(); render(); if (document.querySelector('#sheet-wrap [data-sheet]')) redrawChain(); }); };
 
 // ---- today
 export function planCard(d) {
   const s = S(), items = itemsOn(s, d), left = cardioLeft(s, d);
   const row = (x) => {
     const done = isDone(s, d, x), at = `data-id="${esc(x.id)}" data-d="${d}"`;
-    return `<li class="${done ? 'done' : ''}"><span class="when">${esc(x.time || '')}</span><span class="grow">${what(x)}</span>${x.type === 'gym' ? (done ? '<span class="tick on" aria-label="Done">✓</span>' : `<button data-act="go" data-v="train">Open</button>`) : `<button class="tick" data-act="plan-tick" ${at} aria-pressed="${done}" aria-label="${esc(x.name)} done">✓</button>`}</li>`;
+    if (x.type !== 'gym') return `<li class="${done ? 'done' : ''}"><button class="planrow" data-act="plan-tick" ${at} aria-pressed="${done}" aria-label="${esc(x.name)} done"><span class="when">${esc(x.time || '')}</span><span class="grow">${what(x)}</span><span class="tick ${done ? 'on' : ''}">✓</span></button></li>`;
+    return `<li class="${done ? 'done' : ''}"><span class="when">${esc(x.time || '')}</span><span class="grow">${what(x)}</span>${done ? '<span class="tick on" aria-label="Done">✓</span>' : '<button data-act="go" data-v="train">Open</button>'}</li>`;
   };
   const say = !left || !left.need ? '' : left.need > left.days ? `<p class="muted">This week's cardio target can't be reached now. Do what's left and start again on Monday.</p>` : left.need === left.days ? `<p class="note"><b>Cardio every day from here</b> to reach this week's target.</p>` : '';
   return card('Today\'s plan', `${items.length ? `<ul class="plan-today">${items.map(row).join('')}</ul>` : '<p>Rest day. Nothing planned.</p>'}${say}<div class="grid2"><button data-act="cardio">Log cardio</button><button data-act="plan-edit" data-d="${d}">Edit today</button></div>`, fmtDate(d));
@@ -48,7 +49,7 @@ on({
   'plan-tick': (el) => {
     const { id, d } = el.dataset, x = itemsOn(S(), d).find((i) => i.id === id);
     if (!x) return;
-    if (x.type === 'cardio') { if (isDone(S(), d, x)) openCardio(d); else quick(d, x.mins); return; }
+    if (x.type === 'cardio') { flip(d, isDone(S(), d, x), x.mins); return; }
     tickOther(S(), d, id); save(); render();
   },
   'pe-del': (el) => { edit.items.splice(Number(el.dataset.v), 1); drawEdit(); },
@@ -69,10 +70,23 @@ onInput({ pe: (el) => { edit.items[Number(el.dataset.i)][el.dataset.k] = el.valu
 onChange({ 'pe-to': (el) => { edit.items[Number(el.dataset.i)].to = Number(el.value); } });
 
 // ---- cardio
+let redrawChain = () => {}; // the chain's sheet, set by view-today.js, which imports this file
+export const onCardioTick = (fn) => { redrawChain = fn; };
 let form = null; // { date, mins, kind, fasted }
 function quick(d, mins = 0) {
   const u = usualCardio(S()), say = undoable(`${Math.max(u.mins, mins)} min ${u.kind.toLowerCase()} logged`);
   logCardio(S(), d, { ...u, mins: Math.max(u.mins, mins) }); save(); render(); say();
+}
+// A tick is on or off. Off takes the session away again, with Undo in case that was the slip.
+function flip(d, done, mins = 0) {
+  if (!done) { quick(d, mins); return; }
+  const say = undoable('Unticked'), off = untickCardio(S(), d, Math.min(mins || Infinity, leastMins(S())));
+  save(); render(); say(`Unticked. ${off.map((x) => `${x.mins} min ${x.kind.toLowerCase()}`).join(' and ')} removed`);
+}
+// Monday to today, for the chain's own sheet.
+export function cardioStrip(since) {
+  const d = today(), days = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)).filter((x) => x <= d && x >= since);
+  return days.length ? `<p class="muted">This week. Tap a day to tick or untick it.</p><div class="strip">${days.map((x) => { const y = cardioDone(S(), x); return `<button data-act="cardio-tick" data-d="${x}" data-sheet="1" class="${y ? 'y' : ''}" aria-pressed="${y}" aria-label="Fasted cardio, ${fmtDate(x)}"><small>${DAYS[dayNo(x) - 1].slice(0, 1)}</small>${y ? '✓' : '·'}</button>`; }).join('')}</div>` : '';
 }
 export function openCardio(d = today(), set = {}) { closeSheet(); form = { date: d, ...usualCardio(S()), fasted: true, ...set }; drawCardio(); }
 function drawCardio() {
@@ -87,7 +101,7 @@ function drawCardio() {
 }
 on({
   cardio: (el) => openCardio(el.dataset.d || today(), el.dataset.mins ? { kind: el.dataset.kind, mins: Number(el.dataset.mins), fasted: false } : {}), // a walk after lifting isn't fasted
-  'cardio-tick': () => { if (cardioDone(S(), today())) openCardio(); else quick(today()); },
+  'cardio-tick': (el) => { flip(el.dataset.d, cardioDone(S(), el.dataset.d)); if (el.dataset.sheet) redrawChain(); },
   'cd-kind': (el) => { form.kind = el.dataset.v; drawCardio(); },
   'cd-min': (el) => { form.mins = Number(el.dataset.v); drawCardio(); },
   'cd-del': (el) => { const say = undoable('Cardio deleted'); S().cardio = S().cardio.filter((x) => x.id !== el.dataset.id); save(); render(); drawCardio(); say(); },
@@ -100,4 +114,4 @@ onSubmit({ cardio: () => {
   const say = undoable(!fasted ? 'Saved. Not fasted, so it doesn\'t count for the chain' : mins < leastMins(S()) ? `Saved. Under ${leastMins(S())} minutes, so it doesn't count for the chain` : `${mins} min ${kind.toLowerCase()} logged`);
   logCardio(S(), date, { mins, kind, fasted }); save(); closeSheet(); render(); say();
 } });
-export const cardioTick = (d) => `<button class="tick" data-act="cardio-tick" aria-pressed="${cardioDone(S(), d)}" aria-label="Fasted cardio today">✓</button>`;
+export const cardioTick = (d) => `<button class="tick" data-act="cardio-tick" data-d="${d}" aria-pressed="${cardioDone(S(), d)}" aria-label="Fasted cardio today">✓</button>`;

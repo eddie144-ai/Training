@@ -348,6 +348,18 @@ test('next time: a lift done on two days of a routine shows and fills that dayâ€
   eq(errors, []); await ctx.close();
 });
 
+test('ticks: a second tap unticks cardio, from Today, the plan and the chain, with Undo', async () => {
+  const { ctx, page, errors } = await moved({ time: '2027-01-06T07:00:00' }), n = async () => (await state(page)).cardio.map((x) => [x.date, x.mins]);
+  const row = page.locator('.chains li', { hasText: 'Fasted cardio' }), plan = page.locator('.planrow', { hasText: 'Fasted cardio' });
+  await row.locator('.tick').click(); eq(await row.locator('.tick').getAttribute('aria-pressed'), 'true'); await shot(page, 'ticked');
+  await row.locator('.tick').click(); eq([await n(), await page.locator('#sheet-wrap .form').count()], [[], 0]); await page.getByText('Unticked. 30 min walk removed').waitFor(); await btn(page, 'Undo').click(); eq(await n(), [['2027-01-06', 30]]);
+  await plan.click({ position: { x: 60, y: 20 } }); eq([await n(), await plan.getAttribute('aria-pressed')], [[], 'false']); await shot(page, 'unticked'); await plan.click({ position: { x: 60, y: 20 } }); eq((await n()).length, 1);
+  await page.evaluate(() => { const s = JSON.parse(localStorage['ironeggs.v2']); s.chains.find((c) => c.type === 'cardio').since = '2027-01-01'; localStorage['ironeggs.v2'] = JSON.stringify(s); }); await page.reload();
+  await row.locator('.chainname').click(); const day = (d) => page.locator(`.strip [data-d="${d}"]`); eq(await page.locator('.strip [data-act="cardio-tick"]').count(), 3); await day('2027-01-04').click(); eq(await day('2027-01-04').getAttribute('aria-pressed'), 'true'); await shot(page, 'sheet-cardio-chain');
+  await btn(page, 'Undo').click(); eq(await day('2027-01-04').getAttribute('aria-pressed'), 'false'); await day('2027-01-06').click(); eq([await n(), await day('2027-01-06').getAttribute('aria-pressed')], [[], 'false']);
+  eq(errors, []); await ctx.close();
+});
+
 test('saved videos: a linked list fills in the old one, marks guesses, and they can be confirmed', async () => {
   const { ctx, page, errors } = await moved(), url = (n) => `https://facebook.com/reel/200000${n}/`, load = (x) => page.locator('[data-ch="vid-file"]').setInputFiles({ name: 'v.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(x)) });
   await tab(page, 'Train'); await btn(page, 'Videos', true).click();
