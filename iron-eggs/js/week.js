@@ -21,6 +21,12 @@ export function logCardio(s, date, { mins, kind, fasted = true }) {
 }
 // What one tap logs: the same as last time, but never less than the minimum.
 export const usualCardio = (s) => ({ kind: s.settings.cardioLast?.kind || CARDIO_KINDS[0], mins: Math.max(leastMins(s), Number(s.settings.cardioLast?.mins) || 0) });
+// Takes off the day's fasted sessions of at least these minutes, the ones a tick stands for. Short or fed ones stay.
+export function untickCardio(s, date, least = leastMins(s)) {
+  const off = s.cardio.filter((x) => x.date === date && x.fasted && x.mins >= least);
+  s.cardio = s.cardio.filter((x) => !off.includes(x));
+  return off;
+}
 export const cardioOn = (s, date) => s.cardio.filter((x) => x.date === date);
 export const cardioDone = (s, date) => cardioDays(s.cardio, leastMins(s)).has(date);
 

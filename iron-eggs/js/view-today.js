@@ -10,7 +10,7 @@ import { burnToday } from './view-burn.js';
 import { planNext } from './view-day.js';
 import { garminCard } from './view-garmin.js';
 import { workoutCard } from './view-train.js';
-import { cardioTick, planCard, viewWeek } from './view-week.js';
+import { cardioStrip, cardioTick, onCardioTick, planCard, viewWeek } from './view-week.js';
 import { straightTalk } from './talk.js';
 
 function chainRow(c, d) {
@@ -73,6 +73,7 @@ on({
   'chain-hide': (el) => { const c = S().chains.find((x) => x.id === el.dataset.id); c.archived = !c.archived; save(); closeSheet(); render(); },
   'chain-new': () => sheet('New chain', `<form data-form="chain-new" class="form">${field('Name', 'name="name" required maxlength="40" placeholder="No sugar"')}${field('Day 1', 'name="since" type="date" required', today())}<button class="primary">Add chain</button></form>`),
 });
+onCardioTick(() => openChain(S().chains.find((c) => c.type === 'cardio').id));
 export function openChain(id) {
   const s = S(), c = s.chains.find((x) => x.id === id), d = today(), st = chainStatus(c, s, d), log = s.chainLog[id] || {};
   const days = Array.from({ length: 14 }, (_, i) => addDays(d, i - 13)).filter((x) => x >= c.since);
@@ -80,7 +81,7 @@ export function openChain(id) {
   const about = { cardio: `Counts weeks with ${c.target} days of fasted cardio, Monday to Sunday, at least ${c.mins} minutes in one go. Other days off can't break it.`, gym: `Counts weeks with ${c.target} completed sessions, Monday to Sunday, so rest days don't break it. It ticks itself when you complete a session.`, clean: 'Counts the days you answered yes. A no breaks it. A day you didn\'t answer does neither.', tap: 'Days count on their own. A forgotten tick doesn\'t break it. Only a slip does.' }[c.type];
   sheet(c.name, `<p>${about}</p>${st.waiting ? `<p><b>Starts ${fmtDate(c.since)}.</b></p>` : `<p>Best: <b>${plural(st.best, weekly ? 'week' : 'day')}</b></p>`}
     ${c.added && c.type === 'tap' ? '<p class="note">This chain wasn\'t in the current app, so it starts from the day you moved over. Set the real date below.</p>' : ''}
-    ${c.type === 'cardio' ? '<button class="primary" data-act="cardio">Log cardio</button>' : ''}${!weekly && days.length ? `<p class="muted">Last ${plural(days.length, 'day')}. Tap to change: ✓ kept, ✕ ${c.type === 'clean' ? 'off plan' : 'slipped'}, blank not answered.</p><div class="strip">${days.map((x) => `<button data-act="chain-day" data-id="${esc(id)}" data-d="${x}" class="${log[x] || ''}" aria-label="${fmtDate(x)}: ${log[x] === 'y' ? 'kept' : log[x] === 'n' ? 'slipped' : 'not answered'}"><small>${dowLetter(x)}</small>${log[x] === 'y' ? '✓' : log[x] === 'n' ? '✕' : '·'}</button>`).join('')}</div>` : ''}
+    ${c.type === 'cardio' ? `${cardioStrip(c.since)}<button class="primary" data-act="cardio">Log cardio</button>` : ''}${!weekly && days.length ? `<p class="muted">Last ${plural(days.length, 'day')}. Tap to change: ✓ kept, ✕ ${c.type === 'clean' ? 'off plan' : 'slipped'}, blank not answered.</p><div class="strip">${days.map((x) => `<button data-act="chain-day" data-id="${esc(id)}" data-d="${x}" class="${log[x] || ''}" aria-label="${fmtDate(x)}: ${log[x] === 'y' ? 'kept' : log[x] === 'n' ? 'slipped' : 'not answered'}"><small>${dowLetter(x)}</small>${log[x] === 'y' ? '✓' : log[x] === 'n' ? '✕' : '·'}</button>`).join('')}</div>` : ''}
     ${c.type === 'tap' && !st.waiting && log[d] !== 'n' ? `<button class="danger" data-act="slip" data-id="${esc(id)}">I slipped today</button>` : ''}
     <form data-form="chain" data-id="${esc(id)}" class="form">${field('Day 1', 'name="since" type="date" required', c.since)}${c.type === 'gym' ? field('Sessions a week', 'name="target" inputmode="numeric" required', c.target) : c.type === 'cardio' ? `<div class="grid2">${field('Days a week', 'name="target" inputmode="numeric" required', c.target)}${field('Minutes at least', 'name="mins" inputmode="numeric" required', c.mins)}</div>` : ''}<button>Save</button></form>
     <button class="quiet" data-act="chain-hide" data-id="${esc(id)}">${c.archived ? 'Show on Today again' : 'Hide from Today'}</button>`);

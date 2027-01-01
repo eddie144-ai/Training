@@ -493,6 +493,12 @@ test('next time: each day of a routine builds on itself, and reps or seconds cli
   assert.deepEqual([N.timeRange('45 s'), N.timeRange('30–45 s/side'), N.timeRange('8'), N.repRange('8 each way')], [[45, 60], [30, 45], null, [8, 8]]);
 });
 
+test('cardio: unticking a day takes off only what the tick stood for', async () => {
+  const W = await import('../js/week.js'), s = gym(), x = (id, date, mins, fasted = true) => ({ id, date, mins, fasted, kind: 'Walk' });
+  s.cardio = [x('a', '2027-01-04', 30), x('b', '2027-01-04', 15), x('c', '2027-01-04', 40, false), x('d', '2027-01-05', 30)];
+  assert.deepEqual(W.untickCardio(s, '2027-01-04', 30).map((i) => i.id), ['a']); assert.deepEqual(s.cardio.map((i) => i.id), ['b', 'c', 'd']);
+});
+
 // ---- weekly balance
 const Bal = await import('../js/balance.js');
 const week = (list, date = '2026-12-09') => ({ ...gym(), workouts: [{ id: 'b', date, at: `${date}T18:00:00.000Z`, entries: list.map(([name, n, wu = 0]) => ({ name, sets: [...Array(wu).fill({ kg: 20, reps: 10, wu: true }), ...Array(n).fill({ kg: 50, reps: 8 }), { kg: null, reps: null }] })) }] });
